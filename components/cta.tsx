@@ -15,21 +15,21 @@ export default function CTA() {
 
     setSubmitting(true)
     try {
-      const res = await fetch("/api/waitlist", {
+      const res = await fetch("https://formspree.io/f/mvzbpngj", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
         body: JSON.stringify({ email }),
       })
 
-      if (res.status === 409) {
-        toast.error("You're already on the waitlist!")
-        setSubmitting(false)
-        return
-      }
-
       if (!res.ok) {
         const body = await res.json()
-        toast.error(body.error || "Something went wrong")
+        if (Object.hasOwn(body, 'errors')) {
+          throw new Error(body.errors.map((error: any) => error.message).join(", "))
+        }
+        toast.error("Something went wrong")
         setSubmitting(false)
         return
       }
