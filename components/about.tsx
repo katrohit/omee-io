@@ -7,7 +7,7 @@ export default function About() {
   ]
 
   return (
-    <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+    <section id="about" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
       <div className="space-y-12">
         {/* About Text */}
         <div className="space-y-4 text-center max-w-3xl mx-auto">

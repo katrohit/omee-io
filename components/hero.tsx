@@ -1,6 +1,6 @@
 "use client"
 
-export default function Hero() {
+export default function Hero({ onJoinWaitlist }: { onJoinWaitlist: () => void }) {
   return (
     <section className="relative min-h-screen pt-20 flex items-center justify-center overflow-hidden bg-gradient-to-br from-background via-background to-primary/5">
       {/* Animated background elements */}
@@ -16,7 +16,7 @@ export default function Hero() {
           <div className="space-y-8 text-center md:text-left">
             <div className="space-y-4">
               <div className="inline-block px-4 py-2 rounded-full bg-primary/10 border border-primary/30">
-                <span className="text-primary font-semibold text-sm">✨ Welcome to Omee</span>
+                <span className="text-primary font-semibold text-sm">🚀 Coming Soon</span>
               </div>
               <h1 className="text-5xl md:text-6xl font-black text-foreground leading-tight">
                 Create, Imagine, and{" "}
@@ -24,18 +24,25 @@ export default function Hero() {
                 with Omee
               </h1>
               <p className="text-xl text-muted-foreground leading-relaxed max-w-lg">
-                A creative studio where kids turn ideas into digital worlds — safely and magically.
+                A creative studio where kids turn ideas into digital worlds — safely and magically. Sign up to be first
+                in line.
               </p>
             </div>
 
             {/* CTAs */}
             <div className="flex flex-col sm:flex-row gap-4 justify-center md:justify-start">
-              <button className="px-8 py-4 rounded-full bg-gradient-to-r from-primary to-accent text-primary-foreground font-bold text-lg hover:shadow-xl hover:scale-105 transition-all">
-                Start Creating
+              <button
+                onClick={onJoinWaitlist}
+                className="px-8 py-4 rounded-full bg-gradient-to-r from-primary to-accent text-primary-foreground font-bold text-lg hover:shadow-xl hover:scale-105 transition-all"
+              >
+                Join the Waitlist
               </button>
-              <button className="px-8 py-4 rounded-full border-2 border-primary text-primary hover:bg-primary/5 font-bold text-lg transition-all">
+              <a
+                href="#how"
+                className="px-8 py-4 rounded-full border-2 border-primary text-primary hover:bg-primary/5 font-bold text-lg transition-all text-center"
+              >
                 Learn More
-              </button>
+              </a>
             </div>
           </div>
 

@@ -27,7 +27,7 @@ export default function HowItWorks() {
         <div className="text-center space-y-4">
           <h2 className="text-4xl md:text-5xl font-black text-foreground">How It Works</h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Three simple steps to create your digital world
+            Three simple steps to bring your ideas to life
           </p>
         </div>
 

@@ -31,7 +31,7 @@ export default function Features() {
         <div className="text-center space-y-4">
           <h2 className="text-4xl md:text-5xl font-black text-foreground">Key Features</h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Everything kids need to express their creativity
+            Everything young creators need to express their ideas
           </p>
         </div>
 

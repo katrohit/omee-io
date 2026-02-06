@@ -4,7 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { Menu, X } from "lucide-react"
 
-export default function Header() {
+export default function Header({ onJoinWaitlist }: { onJoinWaitlist: () => void }) {
   const [mobileOpen, setMobileOpen] = useState(false)
 
   return (
@@ -33,11 +33,17 @@ export default function Header() {
 
         {/* Desktop CTA */}
         <div className="hidden md:flex gap-3">
-          <button className="px-6 py-2 rounded-full border-2 border-primary text-primary hover:bg-primary hover:text-primary-foreground transition-all font-semibold">
+          <a
+            href="#how"
+            className="px-6 py-2 rounded-full border-2 border-primary text-primary hover:bg-primary hover:text-primary-foreground transition-all font-semibold"
+          >
             Learn More
-          </button>
-          <button className="px-6 py-2 rounded-full bg-gradient-to-r from-primary to-accent text-primary-foreground hover:shadow-lg transition-all font-semibold">
-            Start Creating
+          </a>
+          <button
+            onClick={onJoinWaitlist}
+            className="px-6 py-2 rounded-full bg-gradient-to-r from-primary to-accent text-primary-foreground hover:shadow-lg transition-all font-semibold"
+          >
+            Join Waitlist
           </button>
         </div>
 
@@ -51,21 +57,43 @@ export default function Header() {
       {mobileOpen && (
         <div className="md:hidden bg-background border-b border-border">
           <div className="px-4 py-4 space-y-4">
-            <Link href="#how" className="block text-foreground hover:text-primary">
+            <Link
+              href="#how"
+              className="block text-foreground hover:text-primary"
+              onClick={() => setMobileOpen(false)}
+            >
               How it Works
             </Link>
-            <Link href="#features" className="block text-foreground hover:text-primary">
+            <Link
+              href="#features"
+              className="block text-foreground hover:text-primary"
+              onClick={() => setMobileOpen(false)}
+            >
               Features
             </Link>
-            <Link href="#vision" className="block text-foreground hover:text-primary">
+            <Link
+              href="#vision"
+              className="block text-foreground hover:text-primary"
+              onClick={() => setMobileOpen(false)}
+            >
               Vision
             </Link>
             <div className="flex gap-2 pt-4">
-              <button className="flex-1 px-4 py-2 rounded-full border-2 border-primary text-primary font-semibold">
+              <a
+                href="#how"
+                onClick={() => setMobileOpen(false)}
+                className="flex-1 px-4 py-2 rounded-full border-2 border-primary text-primary font-semibold text-center"
+              >
                 Learn More
-              </button>
-              <button className="flex-1 px-4 py-2 rounded-full bg-gradient-to-r from-primary to-accent text-primary-foreground font-semibold">
-                Start Creating
+              </a>
+              <button
+                onClick={() => {
+                  onJoinWaitlist()
+                  setMobileOpen(false)
+                }}
+                className="flex-1 px-4 py-2 rounded-full bg-gradient-to-r from-primary to-accent text-primary-foreground font-semibold"
+              >
+                Join Waitlist
               </button>
             </div>
           </div>
