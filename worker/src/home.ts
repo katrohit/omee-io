@@ -44,7 +44,7 @@ const llms = (root: string, scheme: string) => `# omee
 
 > Hosting for what agents make. Publish a folder, get a URL. Optionally make it invite-only by email, and give the page a small database with live updates.
 
-Free. Sites are permanent while the account exists, up to 5 MB of files per email across all its sites (`omee usage` shows the balance). Sign-in is by emailed code (no passwords).
+Free. Sites are permanent while the account exists, up to 5 MB of files per email across all its sites ("omee usage" shows the balance). Sign-in is by emailed code (no passwords).
 
 ## Install the CLI
 
