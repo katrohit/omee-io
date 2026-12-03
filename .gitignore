@@ -28,3 +28,13 @@ next-env.d.ts
 
 # waitlist data
 waitlist.json
+# cloudflare / wrangler
+.dev.vars
+.wrangler/
+
+# build output
+dist/
+node_modules/
+
+# generated deploy config (contains the D1 id)
+worker/wrangler.deploy.toml

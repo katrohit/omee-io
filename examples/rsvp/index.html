@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RSVP</title>
+<style>
+  body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem}
+  input,button{font:inherit;padding:.5rem .7rem}
+  li{padding:.3rem 0}
+  .muted{color:#666;font-size:.9rem}
+</style>
+</head>
+<body>
+<h1>RSVP</h1>
+<p class="muted" id="who">checking who you are…</p>
+
+<form id="form">
+  <input id="name" placeholder="Your name" maxlength="80" required>
+  <label><input id="attending" type="checkbox" checked> attending</label>
+  <button>Send</button>
+</form>
+<p id="err" class="muted" role="alert"></p>
+
+<h2>Who's coming</h2>
+<ul id="list"></ul>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const entries = new Map();
+
+// Visitor text is untrusted: only ever written with textContent, never innerHTML.
+function render() {
+  const ul = $("list");
+  ul.replaceChildren();
+  const rows = [...entries.values()].sort((a, b) => a.createdAt - b.createdAt);
+  for (const r of rows) {
+    const li = document.createElement("li");
+    li.textContent = `${r.data.attending === false ? "✗" : "✓"} ${r.data.name}`;
+    ul.append(li);
+  }
+}
+
+async function me() {
+  const m = await (await fetch("./.omee/me")).json();
+  $("who").textContent = m.email ? `signed in as ${m.email}` : "viewing anonymously";
+}
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("err").textContent = "";
+  const res = await fetch("./.omee/data/entries", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ data: { name: $("name").value.trim(), attending: $("attending").checked } }),
+  });
+  if (!res.ok) $("err").textContent = (await res.json()).error.message;
+  else $("name").value = "";
+});
+
+// Live updates. The server never replays, so on reconnect we just subscribe again.
+function connect() {
+  const ws = new WebSocket(new URL("./.omee/ws", location.href.replace(/^http/, "ws")));
+  ws.onopen = () => ws.send(JSON.stringify({ t: "sub", sid: "entries", col: "entries", orderBy: "createdAt:asc", limit: 200 }));
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.t === "snapshot") { entries.clear(); for (const r of m.records) entries.set(r.id, r); }
+    else if (m.t === "change") { m.kind === "removed" ? entries.delete(m.record.id) : entries.set(m.record.id, m.record); }
+    else if (m.t === "error") $("err").textContent = `live updates: ${m.code}`;
+    render();
+  };
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+
+me();
+connect();
+</script>
+</body>
+</html>

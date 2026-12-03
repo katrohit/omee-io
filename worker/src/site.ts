@@ -1,0 +1,95 @@
+import { hosts, nowSec } from "./config";
+import { verifyToken } from "./crypto";
+import type { Policy, Principal, Manifest } from "./rules";
+import type { Env } from "./types";
+
+export interface Site {
+  slug: string;
+  owner_email: string;
+  mode: "public" | "restricted";
+  allowed_emails: string[];
+  allowed_domains: string[];
+  policy_version: number;
+  current_version: string | null;
+  rules: Manifest;
+  extra_hosts: string[];
+  created_at: number;
+  updated_at: number;
+}
+
+const parseJson = <T>(s: string, fallback: T): T => {
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return fallback;
+  }
+};
+
+/*
+ * Deliberately NOT cached in memory: an access change must take effect on the very next
+ * request in every isolate ("changing the allowlist invalidates sessions immediately").
+ */
+export async function getSite(env: Env, slug: string): Promise<Site | null> {
+  const r = await env.DB.prepare("SELECT * FROM sites WHERE slug = ?").bind(slug).first<Record<string, any>>();
+  if (!r) return null;
+  return {
+    slug: r.slug,
+    owner_email: r.owner_email,
+    mode: r.mode,
+    allowed_emails: parseJson<string[]>(r.allowed_emails, []),
+    allowed_domains: parseJson<string[]>(r.allowed_domains, []),
+    policy_version: r.policy_version,
+    current_version: r.current_version,
+    rules: parseJson<Manifest>(r.rules_json, {}),
+    extra_hosts: parseJson<string[]>(r.extra_hosts, []),
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+  };
+}
+
+export function policyOf(site: Site): Policy {
+  return { rules: site.rules, mode: site.mode, pv: site.policy_version };
+}
+
+/** Owner, explicit allowlist, or allowed domain. */
+export function isAllowed(site: Site, email: string): boolean {
+  const e = email.trim().toLowerCase();
+  if (!e) return false;
+  if (e === site.owner_email) return true;
+  if (site.allowed_emails.includes(e)) return true;
+  const domain = e.split("@")[1];
+  return !!domain && site.allowed_domains.includes(domain);
+}
+
+export const SESSION_COOKIE = "omee_s";
+
+export function readCookie(req: Request, name: string): string | null {
+  const h = req.headers.get("cookie");
+  if (!h) return null;
+  for (const part of h.split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+
+export function sessionCookie(env: Env, value: string, maxAgeSec: number): string {
+  const secure = hosts(env).local ? "" : "; Secure";
+  return `${SESSION_COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}${secure}`;
+}
+
+/**
+ * Resolve who is making a site-host request. Any failure (bad signature, wrong slug,
+ * expired, stale policy_version, email no longer allowed) yields anonymous.
+ */
+export async function principalFor(req: Request, env: Env, site: Site): Promise<Principal> {
+  const anon: Principal = { email: null, level: "anonymous" };
+  const raw = readCookie(req, SESSION_COOKIE);
+  if (!raw) return anon;
+  const p = await verifyToken<{ typ: string; slug: string; email: string; pv: number; exp: number }>(env.SESSION_SECRET, raw);
+  if (!p || p.typ !== "session" || p.slug !== site.slug || typeof p.email !== "string") return anon;
+  if (typeof p.exp !== "number" || p.exp <= nowSec()) return anon;
+  if (p.pv !== site.policy_version) return anon;
+  if (!isAllowed(site, p.email)) return anon;
+  return { email: p.email, level: p.email === site.owner_email ? "owner" : "viewer" };
+}

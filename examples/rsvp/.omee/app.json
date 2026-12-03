@@ -1,0 +1,15 @@
+{
+  "collections": {
+    "entries": {
+      "read": "viewer",
+      "create": "viewer",
+      "update": "own",
+      "delete": "owner",
+      "rateLimit": "30/min",
+      "fields": {
+        "name": { "type": "string", "required": true, "maxLength": 80 },
+        "attending": { "type": "boolean" }
+      }
+    }
+  }
+}

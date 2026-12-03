@@ -1,0 +1,13 @@
+import type { AppDB } from "./app-do";
+
+export interface Env {
+  DB: D1Database;
+  SITES: R2Bucket;
+  APPDB: DurableObjectNamespace<AppDB>;
+  ROOT_DOMAIN: string;
+  AUTH_HOST?: string;
+  API_HOST?: string;
+  SESSION_SECRET: string;
+  EMAIL_API_KEY?: string;
+  EMAIL_FROM?: string;
+}

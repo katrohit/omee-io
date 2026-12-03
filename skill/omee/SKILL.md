@@ -1,0 +1,128 @@
+---
+name: omee
+description: Publish a folder or site to a live URL, make it private or invite-only by email, and store data for a page (a small database with live updates). Use when asked to "publish this site", "host this", "put this online", "share this page", "make it private / invite only", or "store data for this page" (RSVPs, comments, votes, a shared list).
+---
+
+# omee
+
+Hosting for what you build. One command publishes a folder and returns a URL. Pages can be limited to invited emails, and can read and write a small per-site database with live updates.
+
+## Install and sign in (once)
+
+```bash
+npm install -g omee-cli         # provides `omee`, needs Node 20+
+omee whoami                     # already signed in? then skip the rest
+omee login <email>              # emails a 6-digit code
+omee login <email> --code 123456   # after the human reads you the code
+```
+
+Ask the human for the code from their email. Credentials are stored in `~/.omee/credentials`. **Never print, log or paste the API key.**
+
+## Publish
+
+```bash
+omee publish ./dist             # first run creates a site; last line is  url=https://<slug>.omee.io/
+omee publish ./dist             # run again to update the same site (slug is kept in .omee/state.json)
+```
+
+Tell the human the URL from the `url=` line. Files at the folder root: `index.html` serves at `/`, `docs/index.html` at `/docs`, and `404.html` is used for missing pages. Limits: 200 files, 25 MB per file.
+
+## Make a site private
+
+```bash
+omee access set <slug> --mode restricted --emails a@x.com,b@y.com
+omee access set <slug> --mode restricted --domains example.com      # everyone at a domain
+omee access get <slug>
+omee access set <slug> --mode public                                # open it again
+```
+
+- Visitors enter their email at a sign-in page and receive a link. No passwords.
+- `access set` **replaces** the lists, so include everyone who should keep access. Any change signs everyone out; they sign in again with a fresh link.
+- `--notify` also emails an invite to each newly added address. **Ask the human before using `--notify`**, and before inviting anyone at all.
+
+## Data for the page
+
+Add `.omee/app.json` to the folder before publishing. It declares which collections exist and who can do what. Anything not listed is owner-only.
+
+```json
+{
+  "collections": {
+    "entries": {
+      "read": "viewer",
+      "create": "viewer",
+      "update": "own",
+      "delete": "owner",
+      "rateLimit": "30/min",
+      "fields": {
+        "name": { "type": "string", "required": true, "maxLength": 80 },
+        "attending": { "type": "boolean" }
+      }
+    }
+  }
+}
+```
+
+Levels per action: `public` (anyone who can reach the page), `viewer` (a signed-in invited person, or the owner), `own` (update/delete only: the person who created the record), `owner`, `none`. Defaults: read `viewer`, create `viewer`, update `owner`, delete `owner`. On a public site `viewer` means everyone. `fields` is optional validation (`string number boolean array object`, `required`, `maxLength`, `min`, `max`); add `"strict": true` to reject unknown fields.
+
+### From the page (same origin, paths are relative)
+
+```js
+// who am I?
+const me = await (await fetch("./.omee/me")).json();   // {email, level: "anonymous"|"viewer"|"owner"}
+
+// create / read / update / delete
+await fetch("./.omee/data/entries", { method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ data: { name: "Sam", attending: true } }) });
+const { records, nextCursor } = await (await fetch(
+  "./.omee/data/entries?orderBy=updatedAt:desc&limit=50&where=" +
+  encodeURIComponent(JSON.stringify([["attending", "==", true]])))).json();
+await fetch("./.omee/data/entries/ID", { method: "PATCH", headers: { "content-type": "application/json", "if-match": "1" },
+  body: JSON.stringify({ data: { attending: false } }) });   // If-Match is optional; stale versions get 412
+await fetch("./.omee/data/entries/ID", { method: "DELETE" });
+```
+
+Records look like `{id, data, version, createdAt, updatedAt, createdBy}`. `where` ops: `== != < <= > >= in array-contains`. Errors look like `{error:{code,message}}` with codes `forbidden not_found conflict version_mismatch invalid too_large rate_limited`.
+
+### Live updates
+
+```js
+const ws = new WebSocket(new URL("./.omee/ws", location.href.replace(/^http/, "ws")));
+const rows = new Map();
+ws.onopen = () => ws.send(JSON.stringify({ t: "sub", sid: "s1", col: "entries", orderBy: "createdAt:asc", limit: 100 }));
+ws.onmessage = (e) => {
+  const m = JSON.parse(e.data);
+  if (m.t === "snapshot") { rows.clear(); m.records.forEach((r) => rows.set(r.id, r)); }
+  if (m.t === "change") m.kind === "removed" ? rows.delete(m.record.id) : rows.set(m.record.id, m.record);
+  // re-render here
+};
+ws.onclose = () => setTimeout(connectAgain, 2000);   // the server never replays: reconnect and send "sub" again
+```
+
+Up to 20 subscriptions per socket. `change.kind` is `added`, `modified` or `removed`. A full example is in `examples/rsvp/`.
+
+### From the CLI
+
+```bash
+omee data list <slug> entries --where '[["attending","==",true]]' --limit 20
+omee data set <slug> entries <id> --json '{"name":"Sam"}'        # replace
+omee data update <slug> entries <id> --json '{"attending":false}' # shallow merge
+omee data get <slug> entries <id>
+omee data delete <slug> entries <id>
+```
+
+The CLI acts as the site owner, so it bypasses the page-side rules.
+
+## Versions
+
+```bash
+omee versions <slug>
+omee restore <slug> <versionId>
+```
+
+## Rules
+
+- **Escape visitor text before rendering.** Use `textContent`, never `innerHTML`, for anything from the data API.
+- **Never store secrets in data.** Anyone allowed to read a collection can read everything in it.
+- **Never print the API key**, and never commit `~/.omee/credentials`.
+- **Ask before sending invites** (`--notify`) or adding people to a private site.
+- Every command ends with a parsable line (`url=...`, `count=...`); on failure it exits non-zero and prints `error=<code>`.

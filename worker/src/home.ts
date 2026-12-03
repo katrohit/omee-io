@@ -1,0 +1,107 @@
+import { hosts } from "./config";
+import type { Env } from "./types";
+
+const html = (root: string, scheme: string) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>omee: hosting for your agent</title>
+<meta name="description" content="Tell your agent to publish a folder. Get a URL. Invite people by email. Store data for the page. Free.">
+<style>
+:root{color-scheme:light dark}
+body{font:17px/1.6 ui-sans-serif,system-ui,sans-serif;max-width:40rem;margin:0 auto;padding:4rem 1.25rem 6rem}
+h1{font-size:2.2rem;line-height:1.15;margin:0 0 .5rem}
+h2{font-size:1.1rem;margin:2.5rem 0 .5rem}
+p,li{color:CanvasText;opacity:.88}
+pre{background:rgba(127,127,127,.14);padding:1rem;border-radius:8px;overflow:auto;font-size:.9rem;line-height:1.5}
+code{font-family:ui-monospace,Menlo,monospace}
+a{color:inherit}
+.muted{opacity:.6;font-size:.9rem}
+</style></head><body>
+<h1>Hosting for the things your agent makes.</h1>
+<p>Ask your agent to publish a folder. It gets a link back. That's it.</p>
+
+<h2>Tell your agent</h2>
+<pre><code>Read ${scheme}://${root}/llms.txt and publish this folder to omee.</code></pre>
+
+<h2>What you get</h2>
+<ul>
+<li><b>A live URL</b> for any folder of files: <code>your-site.${root}</code></li>
+<li><b>Invite-only pages.</b> Say who can see it, by email. They sign in with a link. No passwords.</li>
+<li><b>Data for the page.</b> A small database your page can read and write, with live updates.</li>
+<li><b>Free.</b> Pages are kept as long as your account exists.</li>
+</ul>
+
+<h2>How it works</h2>
+<ol>
+<li>Your agent signs you in with a code we email you.</li>
+<li>It uploads your files and gives you the link.</li>
+<li>Later, you can ask it to make the page private, invite people, or save data from the page.</li>
+</ol>
+
+<p class="muted">Agents: the full instructions are at <a href="/llms.txt">/llms.txt</a>.</p>
+</body></html>`;
+
+const llms = (root: string, scheme: string) => `# omee
+
+> Hosting for what agents make. Publish a folder, get a URL. Optionally make it invite-only by email, and give the page a small database with live updates.
+
+Free. Sites are permanent while the account exists. Sign-in is by emailed code (no passwords).
+
+## Install the CLI
+
+    npm install -g omee-cli        # provides the \`omee\` command (Node 20+)
+    export OMEE_API=${scheme}://api.${root}   # only needed if not using the default
+
+## Sign in (once)
+
+    omee login you@example.com     # emails a 6-digit code; paste it when asked, or pass --code
+
+Ask the human for the code from their email. Never print the API key; it is stored in ~/.omee/credentials.
+
+## Publish
+
+    omee publish ./folder          # first time: creates a site and prints url=...
+    omee publish ./folder          # again: updates the same site (slug is remembered in .omee/state.json)
+
+## Make it private
+
+Ask the human before inviting anyone.
+
+    omee access set <slug> --mode restricted --emails a@x.com,b@y.com
+    omee access set <slug> --mode restricted --emails a@x.com --notify   # also emails an invite
+
+Visitors enter their email at the gate and get a sign-in link. Removing an email signs them out immediately.
+
+## Data for the page
+
+Put a rules file in your folder at .omee/app.json:
+
+    {"collections":{"entries":{"read":"viewer","create":"viewer","update":"own","delete":"owner",
+      "fields":{"name":{"type":"string","required":true,"maxLength":80}}}}}
+
+From the page (same origin):
+
+    fetch('./.omee/data/entries',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({data:{name:'Sam'}})})
+    fetch('./.omee/data/entries?orderBy=updatedAt:desc&limit=50').then(r=>r.json())
+
+Live updates over a websocket at ./.omee/ws: send {"t":"sub","sid":"s1","col":"entries"}; receive "snapshot" then "change" messages.
+
+From the CLI:
+
+    omee data list <slug> entries
+    omee data set <slug> entries <id> --json '{"name":"Sam"}'
+
+Rules: escape visitor-supplied text before rendering it. Never store secrets in data.
+`;
+
+export function handleHome(req: Request, env: Env): Response {
+  const h = hosts(env);
+  const url = new URL(req.url);
+  const headers = { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };
+  if (url.pathname === "/llms.txt") {
+    return new Response(llms(h.root, h.scheme), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
+  }
+  if (url.pathname === "/" || url.pathname === "/index.html") {
+    return new Response(html(h.root, h.scheme), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+  }
+  return new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+}
