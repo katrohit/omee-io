@@ -1,4 +1,5 @@
 import { hosts } from "./config";
+import { CLI_SOURCE } from "./generated/cli-source";
 import type { Env } from "./types";
 
 const html = (root: string, scheme: string) => `<!doctype html>
@@ -46,10 +47,11 @@ const llms = (root: string, scheme: string) => `# omee
 
 Free. Sites are permanent while the account exists. Sign-in is by emailed code (no passwords).
 
-## Install the CLI
+## Install the CLI (once)
 
-    npm install -g omee-cli        # provides the \`omee\` command (Node 20+)
-    export OMEE_API=${scheme}://api.${root}   # only needed if not using the default
+    curl -fsSL ${scheme}://${root}/install.sh | sh     # installs \`omee\` into ~/.local/bin; needs Node 20+
+
+The CLI is a single file served from ${scheme}://${root}/omee.mjs, so it always matches this API.
 
 ## Sign in (once)
 
@@ -93,12 +95,36 @@ From the CLI:
 Rules: escape visitor-supplied text before rendering it. Never store secrets in data.
 `;
 
+const installScript = (origin: string) => `#!/bin/sh
+# Installs the omee CLI. Source: ${origin}/omee.mjs (read it first if you like).
+set -eu
+command -v node >/dev/null 2>&1 || { echo "omee needs Node.js 20 or newer: https://nodejs.org" >&2; exit 1; }
+node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)' || { echo "omee needs Node.js 20 or newer (found $(node -v))" >&2; exit 1; }
+DIR="\${OMEE_INSTALL_DIR:-$HOME/.local/bin}"
+mkdir -p "$DIR"
+TMP="$(mktemp)"
+trap 'rm -f "$TMP"' EXIT
+curl -fsSL "${origin}/omee.mjs" -o "$TMP"
+head -c 19 "$TMP" | grep -q '^#!/usr/bin/env node' || { echo "download did not look like the omee CLI" >&2; exit 1; }
+chmod +x "$TMP"
+mv "$TMP" "$DIR/omee"
+echo "installed $DIR/omee"
+case ":$PATH:" in *":$DIR:"*) ;; *) echo "add $DIR to your PATH, e.g.:  export PATH=\"$DIR:\$PATH\"" ;; esac
+echo "next: omee login you@example.com"
+`;
+
 export function handleHome(req: Request, env: Env): Response {
   const h = hosts(env);
   const url = new URL(req.url);
   const headers = { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };
   if (url.pathname === "/llms.txt") {
     return new Response(llms(h.root, h.scheme), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
+  }
+  if (url.pathname === "/omee.mjs") {
+    return new Response(CLI_SOURCE, { headers: { ...headers, "content-type": "text/javascript; charset=utf-8" } });
+  }
+  if (url.pathname === "/install.sh") {
+    return new Response(installScript(`${h.scheme}://${h.root}`), { headers: { ...headers, "content-type": "text/x-shellscript; charset=utf-8" } });
   }
   if (url.pathname === "/" || url.pathname === "/index.html") {
     return new Response(html(h.root, h.scheme), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });

@@ -10,7 +10,7 @@ Agent-friendly hosting with a tiny backend, on Cloudflare. An agent can, one com
 Invited viewers sign in with an emailed magic link. No passwords. Free. See [SPEC.md](SPEC.md) for the full design and [skill/omee/SKILL.md](skill/omee/SKILL.md) for the agent skill.
 
 ```bash
-npm install -g omee-cli
+curl -fsSL https://omee.io/install.sh | sh      # single file, needs Node 20+; or: curl -fsSL https://omee.io/omee.mjs | node - <args>
 omee login you@example.com
 omee publish ./site                         # -> url=https://<slug>.omee.io/
 omee access set <slug> --mode restricted --emails friend@example.com

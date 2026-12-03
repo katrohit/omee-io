@@ -54,6 +54,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Build and embed the CLI (served at /omee.mjs)
+        run: npm run build:cli
 
       - name: Render deploy config (D1 id + routes)
         run: scripts/render-config.sh

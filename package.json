@@ -3,11 +3,14 @@
   "private": true,
   "version": "0.1.0",
   "description": "agent-friendly hosting with a tiny backend",
-  "workspaces": ["worker", "cli"],
+  "workspaces": [
+    "worker",
+    "cli"
+  ],
   "scripts": {
     "dev": "npm -w worker run dev",
     "test": "npm -w worker test",
     "typecheck": "npm -w worker run typecheck && npm -w cli run typecheck",
-    "build:cli": "npm -w cli run build"
+    "build:cli": "npm -w cli run build && node scripts/embed-cli.mjs"
   }
 }
