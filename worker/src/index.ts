@@ -28,7 +28,11 @@ export default {
       const r = await handleDashboard(req, env, ctx);
       return r ?? handleHome(req, env);
     }
-    if (host === `www.${h.root}`) return handleHome(req, env);
+    if (host === `www.${h.root}`) {
+      // One canonical host: the account cookie, CSRF Origin check and sign-in handoffs are all bound to ROOT_DOMAIN.
+      const u = new URL(req.url);
+      return new Response(null, { status: 308, headers: { location: `${h.scheme}://${h.root}${u.pathname}${u.search}`, "cache-control": "public, max-age=300" } });
+    }
 
     const suffix = `.${h.root}`;
     if (host.endsWith(suffix)) {
