@@ -85,6 +85,8 @@ await fetch("./.omee/data/entries/ID", { method: "PATCH", headers: { "content-ty
 await fetch("./.omee/data/entries/ID", { method: "DELETE" });
 ```
 
+Signing out: restricted pages have no account UI, so if a page should let viewers sign out, add a link to `/.omee/logout` (`<a href="/.omee/logout">Sign out</a>`). It clears the viewer's session cookie for that site and redirects to `/` (back to the sign-in gate on restricted sites). Show it only when `/.omee/me` returns a non-null `email`.
+
 Records look like `{id, data, version, createdAt, updatedAt, createdBy}`. `where` ops: `== != < <= > >= in array-contains`. Errors look like `{error:{code,message}}` with codes `forbidden not_found conflict version_mismatch invalid too_large rate_limited quota_exceeded`.
 
 ### Live updates
