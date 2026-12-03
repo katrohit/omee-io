@@ -1,6 +1,6 @@
 import { hosts } from "./config";
 import { CLI_SOURCE } from "./generated/cli-source";
-import { abuseHtml, securityTxt, termsHtml } from "./legal";
+import { abuseHtml, privacyHtml, securityTxt, termsHtml } from "./legal";
 import type { Env } from "./types";
 
 const html = (root: string, scheme: string) => `<!doctype html>
@@ -45,7 +45,7 @@ button svg{width:1em;height:1em;vertical-align:-.12em;margin-right:.45em}
 </ol>
 
 <p class="muted">Agents: the full instructions are at <a href="/llms.txt">/llms.txt</a>.</p>
-<p class="muted"><a href="/terms">Terms</a> · <a href="/abuse">Report abuse</a></p>
+<p class="muted"><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/abuse">Report abuse</a></p>
 <p class="muted">© 2026 omee.io – tiny host for agents</p>
 <script>
 var b=document.getElementById("copy"),l=document.getElementById("copylabel"),t=document.getElementById("prompt").textContent;
@@ -151,8 +151,8 @@ export function handleHome(req: Request, env: Env): Response {
   const h = hosts(env);
   const url = new URL(req.url);
   const headers = { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };
-  if (url.pathname === "/terms" || url.pathname === "/abuse") {
-    const body = url.pathname === "/terms" ? termsHtml() : abuseHtml();
+  if (url.pathname === "/terms" || url.pathname === "/abuse" || url.pathname === "/privacy") {
+    const body = url.pathname === "/terms" ? termsHtml() : url.pathname === "/privacy" ? privacyHtml() : abuseHtml();
     return new Response(body, { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
   }
   if (url.pathname === "/.well-known/security.txt") {

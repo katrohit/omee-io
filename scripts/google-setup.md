@@ -9,7 +9,7 @@ In Google Cloud Console, in a project you control:
 1. **APIs & Services → OAuth consent screen**. User type External. Fill in:
    - App name and user support email.
    - Application home page: `https://omee.io`
-   - Privacy policy and terms links: omee serves `https://omee.io/terms` (terms of service) and `https://omee.io/abuse` (report abuse). There is no separate privacy-policy page yet, so use `https://omee.io/terms` for both until one is added.
+   - Privacy policy and terms links: use `https://omee.io/privacy` (privacy policy, including the Google Limited Use statement) and `https://omee.io/terms` (terms of service). Report-abuse is at `https://omee.io/abuse`.
    - Authorized domain: `omee.io`.
 2. **Scopes**: add only `openid` and `email`. Both are non-sensitive, so the consent screen can be set to **In production** without Google's app verification. (Remove any other scope Google pre-adds.)
 3. **Publishing status**: click **Publish app** so any Google account can sign in, not just test users.
