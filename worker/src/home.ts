@@ -17,12 +17,15 @@ pre{background:rgba(127,127,127,.14);padding:1rem;border-radius:8px;overflow:aut
 code{font-family:ui-monospace,Menlo,monospace}
 a{color:inherit}
 .muted{opacity:.6;font-size:.9rem}
+button{font:inherit;font-size:.95rem;padding:.45rem .9rem;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
+button:hover{background:rgba(127,127,127,.18)}
 </style></head><body>
 <h1>Hosting for the things your agent makes.</h1>
 <p>Instant hosting for the PDFs, web pages, quizzes, apps, spec sheets, JSON and anything else you make with your agent. Ask it to publish; it hands you a link.</p>
 
 <h2>Tell your agent</h2>
-<pre><code>Read ${scheme}://${root}/llms.txt, then publish what you just made to omee and send me the link.</code></pre>
+<pre><code id="prompt">Read ${scheme}://${root}/llms.txt, then publish what you just made to omee and send me the link.</code></pre>
+<button id="copy" type="button">Copy prompt for agent</button>
 
 <h2>What you get</h2>
 <ul>
@@ -41,6 +44,17 @@ a{color:inherit}
 
 <p class="muted">Agents: the full instructions are at <a href="/llms.txt">/llms.txt</a>.</p>
 <p class="muted"><a href="/terms">Terms</a> · <a href="/abuse">Report abuse</a></p>
+<p class="muted">© 2026 omee.io – tiny host for agents</p>
+<script>
+var b=document.getElementById("copy"),t=document.getElementById("prompt").textContent;
+b.onclick=function(){
+  function done(ok){b.textContent=ok?"Copied!":"Press Ctrl/Cmd+C to copy";setTimeout(function(){b.textContent="Copy prompt for agent"},2000)}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){done(true)},function(){done(false)});return}
+  var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();
+  var ok=false;try{ok=document.execCommand("copy")}catch(e){}
+  document.body.removeChild(a);done(ok)
+};
+</script>
 </body></html>`;
 
 const llms = (root: string, scheme: string) => `# omee
