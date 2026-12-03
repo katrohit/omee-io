@@ -1,30 +1,62 @@
-# Omee landing page
+# omee
 
-*Automatically synced with your [v0.app](https://v0.app) deployments*
+Agent-friendly hosting with a tiny backend, on Cloudflare. An agent can, one command each:
 
-[![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=for-the-badge&logo=vercel)](https://vercel.com/katrohits-projects/v0-omee-landing-page)
-[![Built with v0](https://img.shields.io/badge/Built%20with-v0.app-black?style=for-the-badge)](https://v0.app/chat/fKaverBQTls)
+1. publish a folder and get a URL,
+2. make that site invite-only by email,
+3. read and write app data from the page, with live updates,
+4. read and write the same data from the CLI.
 
-## Overview
+Invited viewers sign in with an emailed magic link. No passwords. Free. See [SPEC.md](SPEC.md) for the full design and [skill/omee/SKILL.md](skill/omee/SKILL.md) for the agent skill.
 
-This repository will stay in sync with your deployed chats on [v0.app](https://v0.app).
-Any changes you make to your deployed app will be automatically pushed to this repository from [v0.app](https://v0.app).
+```bash
+npm install -g omee-cli
+omee login you@example.com
+omee publish ./site                         # -> url=https://<slug>.omee.io/
+omee access set <slug> --mode restricted --emails friend@example.com
+```
 
-## Deployment
+## Layout
 
-Your project is live at:
+| Path | What |
+|---|---|
+| `worker/` | the Cloudflare Worker: static hosting, gate, control-plane API, `AppDB` Durable Object |
+| `cli/` | the `omee` command |
+| `skill/omee/` | agent skill |
+| `examples/rsvp/` | a page using the data API and live updates |
+| `scripts/` | `setup.sh`, `e2e.sh`, deploy helpers |
 
-**[https://vercel.com/katrohits-projects/v0-omee-landing-page](https://vercel.com/katrohits-projects/v0-omee-landing-page)**
+One Worker is routed by `Host`: `{slug}.omee.io` serves a site, `auth.omee.io` the sign-in gate, `api.omee.io` the control plane, and `omee.io` a plain home page plus `/llms.txt`.
 
-## Build your app
+## Develop
 
-Continue building your app on:
+```bash
+npm ci
+scripts/setup.sh --local-only     # writes worker/.dev.vars (gitignored)
+npm test                          # unit/integration tests in the Workers runtime
+npm run typecheck
+scripts/e2e.sh                    # CLI -> publish -> restrict -> magic link -> RSVP -> websocket
+npm run dev                       # wrangler dev; sites at {slug}.localhost:8787
+```
 
-**[https://v0.app/chat/fKaverBQTls](https://v0.app/chat/fKaverBQTls)**
+In local dev there is no mail provider: the sign-in code or link is printed to the Worker log and, for tests only, returned in the JSON of `POST /v1/auth/request-code` and `POST auth.localhost/access` when `Accept: application/json`. That never happens when `ROOT_DOMAIN` is not localhost.
 
-## How It Works
+## Deploy
 
-1. Create and modify your project using [v0.app](https://v0.app)
-2. Deploy your chats from the v0 interface
-3. Changes are automatically pushed to this repository
-4. Vercel deploys the latest version from this repository
+Deploys run from GitHub Actions (`.github/workflows/deploy.yml`): every push to `main` that passes tests deploys to Cloudflare. **No secrets or environment-specific values are committed.** They live in the GitHub `Production` environment:
+
+| Kind | Name | Notes |
+|---|---|---|
+| secret | `CLOUDFLARE_API_TOKEN` | account-owned token with Workers, D1, R2 and zone DNS/route edit |
+| secret | `CLOUDFLARE_ACCOUNT_ID` | |
+| secret | `SESSION_SECRET` | 32+ random bytes, base64; rotating it signs everyone out |
+| secret | `EMAIL_API_KEY` | Resend key. Without it no sign-in email is sent in production |
+| variable | `D1_DATABASE_ID` | the `omee` D1 database id |
+
+One-time bootstrap (idempotent): `scripts/setup.sh` creates the D1 database and R2 bucket, applies migrations and adds the wildcard DNS record, then `scripts/sync-github-env.sh` pushes credentials and config into the GitHub environment. R2 must be enabled once in the Cloudflare dashboard.
+
+`routes` and the D1 id are injected at deploy time by `scripts/render-config.sh` (`wrangler dev` rewrites the Host header to the first route's host, so routes are kept out of `wrangler.toml`).
+
+## Security notes
+
+Constant-time HMAC verification; tokens stored only as SHA-256; magic links are consumed by `POST` only (mail scanners prefetch `GET`); the redirect target is decided in one function (`resolveReturn`); every state-changing request and websocket upgrade is same-origin checked; all SQL is parameterised and field paths are regex-validated; sites live on separate hosts so cookies and storage are never shared.

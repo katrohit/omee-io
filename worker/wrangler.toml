@@ -1,0 +1,37 @@
+name = "omee"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+workers_dev = false
+preview_urls = false
+
+# One Worker serves every host: omee.io, *.omee.io (sites, auth., api.).
+# `routes` are deliberately NOT here: `wrangler dev` rewrites the Host header to the first
+# route's host, which breaks host-based routing locally. scripts/render-config.sh adds them
+# (and the real D1 id) to worker/wrangler.deploy.toml at deploy time. The proxied wildcard
+# DNS record `*` is created by scripts/setup.sh.
+
+# Non-secret config. Override locally in worker/.dev.vars (gitignored).
+# Secrets (SESSION_SECRET, EMAIL_API_KEY) are NEVER in this file: they live in
+# the GitHub environment and are pushed with `wrangler secret`.
+[vars]
+ROOT_DOMAIN = "omee.io"
+EMAIL_FROM = "omee <login@omee.io>"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "omee"
+# Placeholder. CI replaces it with the GitHub environment variable D1_DATABASE_ID.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "SITES"
+bucket_name = "omee-sites"
+
+[[durable_objects.bindings]]
+name = "APPDB"
+class_name = "AppDB"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AppDB"]

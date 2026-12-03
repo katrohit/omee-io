@@ -1,0 +1,361 @@
+#!/usr/bin/env node
+import { createHash, randomBytes } from "node:crypto";
+import { chmod, lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
+import readline from "node:readline/promises";
+
+class CliError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const HOME = process.env.OMEE_HOME ?? path.join(homedir(), ".omee");
+const DEFAULT_API = "https://api.omee.io";
+const BOOLEAN_FLAGS = new Set(["notify", "help"]);
+
+// ------------------------------------------------------------------ args
+
+interface Args {
+  pos: string[];
+  flags: Record<string, string | true>;
+}
+
+function parseArgs(argv: string[]): Args {
+  const pos: string[] = [];
+  const flags: Record<string, string | true> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--")) {
+      const eq = a.indexOf("=");
+      const name = (eq === -1 ? a.slice(2) : a.slice(2, eq)).trim();
+      if (eq !== -1) flags[name] = a.slice(eq + 1);
+      else if (BOOLEAN_FLAGS.has(name)) flags[name] = true;
+      else {
+        const next = argv[++i];
+        if (next === undefined) throw new CliError("usage", `--${name} needs a value`);
+        flags[name] = next;
+      }
+    } else pos.push(a);
+  }
+  return { pos, flags };
+}
+
+const flag = (a: Args, n: string): string | undefined => (typeof a.flags[n] === "string" ? (a.flags[n] as string) : undefined);
+const need = (v: string | undefined, what: string): string => {
+  if (!v) throw new CliError("usage", `missing ${what}`);
+  return v;
+};
+
+// ---------------------------------------------------------------- config
+
+async function apiBase(): Promise<string> {
+  if (process.env.OMEE_API) return process.env.OMEE_API.replace(/\/+$/, "");
+  try {
+    const c = JSON.parse(await readFile(path.join(HOME, "config.json"), "utf8"));
+    if (typeof c.apiBase === "string") return c.apiBase.replace(/\/+$/, "");
+  } catch {
+    /* no config */
+  }
+  return DEFAULT_API;
+}
+
+async function readKey(): Promise<string> {
+  try {
+    return (await readFile(path.join(HOME, "credentials"), "utf8")).trim();
+  } catch {
+    throw new CliError("not_logged_in", "not logged in: run `omee login <email>`");
+  }
+}
+
+async function saveKey(key: string): Promise<void> {
+  await mkdir(HOME, { recursive: true, mode: 0o700 });
+  const file = path.join(HOME, "credentials");
+  await writeFile(file, key + "\n", { mode: 0o600 });
+  await chmod(file, 0o600);
+}
+
+// ------------------------------------------------------------------ http
+
+interface CallOpts {
+  json?: unknown;
+  body?: Uint8Array;
+  headers?: Record<string, string>;
+  auth?: boolean;
+}
+
+async function call(method: string, p: string, o: CallOpts = {}): Promise<any> {
+  const headers: Record<string, string> = { ...(o.headers ?? {}) };
+  if (o.auth !== false) headers.authorization = `Bearer ${await readKey()}`;
+  let body: BodyInit | undefined;
+  if (o.json !== undefined) {
+    headers["content-type"] = "application/json";
+    body = JSON.stringify(o.json);
+  } else if (o.body) body = o.body as unknown as BodyInit;
+  let res: Response;
+  try {
+    res = await fetch((await apiBase()) + p, { method, headers, body });
+  } catch (e) {
+    throw new CliError("network_error", `could not reach ${await apiBase()}: ${(e as Error).message}`);
+  }
+  const text = await res.text();
+  let data: any = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    /* non-JSON body */
+  }
+  if (!res.ok) throw new CliError(data?.error?.code ?? `http_${res.status}`, data?.error?.message ?? (text.slice(0, 200) || res.statusText));
+  return data;
+}
+
+const enc = (s: string) => encodeURIComponent(s);
+const encPath = (p: string) => p.split("/").map(enc).join("/");
+
+// -------------------------------------------------------------- publish
+
+const TYPES: Record<string, string> = {
+  html: "text/html; charset=utf-8",
+  htm: "text/html; charset=utf-8",
+  css: "text/css; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
+  mjs: "text/javascript; charset=utf-8",
+  json: "application/json",
+  map: "application/json",
+  txt: "text/plain; charset=utf-8",
+  md: "text/markdown; charset=utf-8",
+  csv: "text/csv; charset=utf-8",
+  xml: "application/xml",
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  ico: "image/x-icon",
+  woff: "font/woff",
+  woff2: "font/woff2",
+  ttf: "font/ttf",
+  otf: "font/otf",
+  pdf: "application/pdf",
+  wasm: "application/wasm",
+  mp3: "audio/mpeg",
+  mp4: "video/mp4",
+  webm: "video/webm",
+};
+const contentType = (p: string) => TYPES[path.extname(p).slice(1).toLowerCase()] ?? "application/octet-stream";
+
+const SKIP_DIRS = new Set([".git", "node_modules"]);
+const SKIP_FILES = new Set([".DS_Store"]);
+
+async function walk(root: string, rel = ""): Promise<string[]> {
+  const out: string[] = [];
+  for (const e of await readdir(path.join(root, rel), { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) {
+      if (SKIP_DIRS.has(e.name)) continue;
+      out.push(...(await walk(root, r)));
+    } else if (e.isFile() && !SKIP_FILES.has(e.name) && r !== ".omee/state.json") out.push(r);
+  }
+  return out;
+}
+
+async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>): Promise<void> {
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) await fn(items[i++]);
+    }),
+  );
+}
+
+async function cmdPublish(a: Args): Promise<void> {
+  const dir = path.resolve(a.pos[0] ?? ".");
+  if (!(await lstat(dir).catch(() => null))?.isDirectory()) throw new CliError("usage", `not a directory: ${dir}`);
+  const statePath = path.join(dir, ".omee", "state.json");
+  let slug = flag(a, "slug");
+  if (!slug) {
+    try {
+      slug = JSON.parse(await readFile(statePath, "utf8")).slug;
+    } catch {
+      /* first publish */
+    }
+  }
+  const rels = (await walk(dir)).sort();
+  if (rels.length === 0) throw new CliError("usage", "nothing to publish: the folder has no files");
+  if (rels.length > 200) throw new CliError("too_large", `${rels.length} files; the limit is 200`);
+
+  if (!slug) {
+    const created = await call("POST", "/v1/sites", { json: {} });
+    slug = created.slug as string;
+    console.log(`created site ${slug}`);
+  }
+  const uploadId = randomBytes(12).toString("base64url");
+  const manifest: { path: string; size: number; sha256: string; contentType: string }[] = [];
+  await pool(rels, 4, async (rel) => {
+    const bytes = await readFile(path.join(dir, rel));
+    const ct = contentType(rel);
+    await call("PUT", `/v1/sites/${enc(slug!)}/files/${encPath(rel)}`, { body: bytes, headers: { "content-type": ct, "x-omee-upload": uploadId } });
+    manifest.push({ path: rel, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"), contentType: ct });
+  });
+  const fin = await call("POST", `/v1/sites/${enc(slug)}/finalize`, { json: { files: manifest }, headers: { "x-omee-upload": uploadId } });
+  await mkdir(path.dirname(statePath), { recursive: true });
+  await writeFile(statePath, JSON.stringify({ slug }, null, 2) + "\n");
+  console.log(fin.unchanged ? `no changes (${manifest.length} files already live)` : `published ${manifest.length} files`);
+  console.log(`url=${fin.url}`);
+}
+
+// ------------------------------------------------------------- commands
+
+async function cmdLogin(a: Args): Promise<void> {
+  const email = need(a.pos[0], "email: omee login <email>").trim().toLowerCase();
+  let code = flag(a, "code");
+  if (!code) {
+    await call("POST", "/v1/auth/request-code", { json: { email }, auth: false });
+    console.log(`we emailed a 6-digit code to ${email}`);
+    if (!process.stdin.isTTY) throw new CliError("usage", "pass the emailed code with --code <code>");
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    code = (await rl.question("code: ")).trim();
+    rl.close();
+  }
+  const r = await call("POST", "/v1/auth/verify-code", { json: { email, code }, auth: false });
+  await saveKey(r.apiKey); // never printed
+  console.log(`logged in as ${r.email}`);
+  console.log(`email=${r.email}`);
+}
+
+async function cmdWhoami(): Promise<void> {
+  const r = await call("GET", "/v1/whoami");
+  console.log(`logged in as ${r.email}`);
+  console.log(`email=${r.email}`);
+}
+
+async function cmdSites(): Promise<void> {
+  const r = await call("GET", "/v1/sites");
+  for (const s of r.sites) console.log(`${s.slug}  ${s.mode}  ${s.url}`);
+  console.log(`count=${r.sites.length}`);
+}
+
+const list = (s: string | undefined) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
+
+async function cmdAccess(a: Args): Promise<void> {
+  const [sub, slug] = a.pos;
+  need(slug, "slug: omee access get|set <slug>");
+  if (sub === "get") {
+    const r = await call("GET", `/v1/sites/${enc(slug)}/access`);
+    console.log(`mode=${r.mode}`);
+    console.log(`emails: ${r.allowedEmails.join(", ") || "(none)"}`);
+    console.log(`domains: ${r.allowedDomains.join(", ") || "(none)"}`);
+    console.log(`mode=${r.mode} emails=${r.allowedEmails.length} domains=${r.allowedDomains.length}`);
+  } else if (sub === "set") {
+    const mode = need(flag(a, "mode"), "--mode public|restricted");
+    const r = await call("PATCH", `/v1/sites/${enc(slug)}/access`, {
+      json: { mode, allowedEmails: list(flag(a, "emails")), allowedDomains: list(flag(a, "domains")), notify: a.flags.notify === true },
+    });
+    console.log(`access updated; everyone signed in before this change must sign in again`);
+    console.log(`mode=${r.mode} emails=${r.allowedEmails.length} domains=${r.allowedDomains.length}`);
+  } else throw new CliError("usage", "omee access get|set <slug>");
+}
+
+async function cmdData(a: Args): Promise<void> {
+  const [sub, slug, col, id] = a.pos;
+  need(slug, "slug");
+  need(col, "collection");
+  const base = `/v1/sites/${enc(slug)}/data/${enc(col)}`;
+  const body = () => {
+    const raw = need(flag(a, "json"), "--json '{...}'");
+    try {
+      return { data: JSON.parse(raw) };
+    } catch {
+      throw new CliError("usage", "--json must be valid JSON");
+    }
+  };
+  if (sub === "list") {
+    const q = new URLSearchParams();
+    if (flag(a, "where")) q.set("where", flag(a, "where")!);
+    if (flag(a, "limit")) q.set("limit", flag(a, "limit")!);
+    if (flag(a, "order")) q.set("orderBy", flag(a, "order")!);
+    const r = await call("GET", `${base}${q.size ? `?${q}` : ""}`);
+    for (const rec of r.records) console.log(JSON.stringify(rec));
+    console.log(`count=${r.records.length}${r.nextCursor ? ` next=${r.nextCursor}` : ""}`);
+  } else if (sub === "get") {
+    const r = await call("GET", `${base}/${enc(need(id, "id"))}`);
+    console.log(JSON.stringify(r));
+    console.log(`id=${r.id} version=${r.version}`);
+  } else if (sub === "set" || sub === "update") {
+    const r = await call(sub === "set" ? "PUT" : "PATCH", `${base}/${enc(need(id, "id"))}`, { json: body() });
+    console.log(JSON.stringify(r));
+    console.log(`id=${r.id} version=${r.version}`);
+  } else if (sub === "delete") {
+    await call("DELETE", `${base}/${enc(need(id, "id"))}`);
+    console.log(`deleted ${id}`);
+    console.log(`id=${id} deleted=true`);
+  } else throw new CliError("usage", "omee data list|get|set|update|delete <slug> <col> [id]");
+}
+
+async function cmdVersions(a: Args): Promise<void> {
+  const slug = need(a.pos[0], "slug");
+  const r = await call("GET", `/v1/sites/${enc(slug)}/versions`);
+  for (const v of r.versions) console.log(`${v.id}  ${v.files} files${v.current ? "  (live)" : ""}`);
+  console.log(`count=${r.versions.length}`);
+}
+
+async function cmdRestore(a: Args): Promise<void> {
+  const slug = need(a.pos[0], "slug");
+  const id = need(a.pos[1], "versionId");
+  const r = await call("POST", `/v1/sites/${enc(slug)}/versions/${enc(id)}/restore`);
+  console.log(`restored ${r.versionId}`);
+  console.log(`url=${r.url}`);
+}
+
+const HELP = `omee: publish folders, control access, store page data
+
+  omee login <email> [--code 123456]
+  omee whoami
+  omee publish [dir=.] [--slug s]
+  omee sites
+  omee access get <slug>
+  omee access set <slug> --mode public|restricted [--emails a@x.com,b@y.com] [--domains y.com] [--notify]
+  omee data list <slug> <col> [--where '[["f","==",1]]'] [--limit n] [--order field:asc]
+  omee data get|set|update|delete <slug> <col> <id> [--json '{...}']
+  omee versions <slug>
+  omee restore <slug> <versionId>
+
+API base: $OMEE_API, or ~/.omee/config.json {"apiBase"}, default ${DEFAULT_API}`;
+
+async function main(): Promise<void> {
+  const [cmd, ...rest] = process.argv.slice(2);
+  if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") return void console.log(HELP);
+  const a = parseArgs(rest);
+  switch (cmd) {
+    case "login":
+      return cmdLogin(a);
+    case "whoami":
+      return cmdWhoami();
+    case "publish":
+      return cmdPublish(a);
+    case "sites":
+      return cmdSites();
+    case "access":
+      return cmdAccess({ ...a, pos: a.pos });
+    case "data":
+      return cmdData(a);
+    case "versions":
+      return cmdVersions(a);
+    case "restore":
+      return cmdRestore(a);
+    default:
+      throw new CliError("usage", `unknown command: ${cmd}\n\n${HELP}`);
+  }
+}
+
+main().catch((e) => {
+  if (e instanceof CliError) console.error(`error=${e.code}: ${e.message}`);
+  else console.error(`error=internal: ${(e as Error).message}`);
+  process.exit(1);
+});
