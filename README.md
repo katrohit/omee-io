@@ -27,6 +27,10 @@ Two kinds of sign-in, both proving a verified, lowercased email (Google and the 
 
 Google is optional: with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` unset there is no Google button and `/oauth/google/*` is 404. Setup: [scripts/google-setup.md](scripts/google-setup.md). For local development Google only allows `http://localhost` redirects, so set `GOOGLE_MOCK=1` in `worker/.dev.vars`: a mock provider (only honoured when `ROOT_DOMAIN` is a localhost host) replaces the redirect to Google with a plain page where you type an email and tick "Verified".
 
+### Signing out of a site
+
+Viewers have no account page. Every site answers `GET /.omee/logout` on its own host: it clears that site's `omee_s` session cookie (host-only, so other sites are unaffected) and redirects to `/`; on a restricted site that lands back on the sign-in gate. Link to it from the page, e.g. `<a href="/.omee/logout">Sign out</a>`, and use `GET /.omee/me` to decide whether to show it. Sessions are stateless 30-day cookies, so logout only clears the cookie in that browser; to cut off a viewer everywhere, remove their email from the allowlist (their cookie fails immediately). On a public site there is no session to clear.
+
 ## API additions (phase 2)
 
 All on `api.omee.io`. Key management needs a non-revoked API key; a site or dashboard cookie cannot create keys.
