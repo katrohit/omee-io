@@ -10,7 +10,7 @@ Hosting for what you build. One command publishes a folder and returns a URL. Pa
 ## Install and sign in (once)
 
 ```bash
-npm install -g omee-cli         # provides `omee`, needs Node 20+
+curl -fsSL https://omee.io/install.sh | sh   # installs `omee` to ~/.local/bin, needs Node 20+
 omee whoami                     # already signed in? then skip the rest
 omee login <email>              # emails a 6-digit code
 omee login <email> --code 123456   # after the human reads you the code

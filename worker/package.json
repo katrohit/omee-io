@@ -7,7 +7,10 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "gen": "npm --prefix .. run build:cli",
+    "pretest": "npm run gen",
+    "pretypecheck": "npm run gen"
   },
   "dependencies": {
     "hono": "^4",

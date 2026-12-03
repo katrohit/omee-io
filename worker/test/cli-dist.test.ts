@@ -1,0 +1,25 @@
+import { SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+
+const root = "http://localhost:8787";
+
+describe("cli distribution", () => {
+  it("serves the CLI as javascript with its shebang", async () => {
+    const r = await SELF.fetch(`${root}/omee.mjs`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toContain("javascript");
+    expect((await r.text()).startsWith("#!/usr/bin/env node")).toBe(true);
+  });
+  it("serves an installer pointing at this host", async () => {
+    const r = await SELF.fetch(`${root}/install.sh`);
+    expect(r.status).toBe(200);
+    const t = await r.text();
+    expect(t.startsWith("#!/bin/sh")).toBe(true);
+    expect(t).toContain(`${root}/omee.mjs`);
+  });
+  it("llms.txt no longer advertises npm", async () => {
+    const t = await (await SELF.fetch(`${root}/llms.txt`)).text();
+    expect(t).not.toContain("npm install");
+    expect(t).toContain("/install.sh");
+  });
+});

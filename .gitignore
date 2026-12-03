@@ -38,3 +38,6 @@ node_modules/
 
 # generated deploy config (contains the D1 id)
 worker/wrangler.deploy.toml
+
+# generated: the CLI source embedded into the Worker
+worker/src/generated/
