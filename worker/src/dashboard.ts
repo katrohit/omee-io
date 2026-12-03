@@ -36,7 +36,7 @@ const COL_RE = /^[a-z][a-z0-9_]{0,63}$/;
 const PAGE_SIZE = 50;
 
 /** Paths on the root host that stay public and keep being served by the home page module. */
-const HOME_PATHS = new Set(["/index.html", "/terms", "/abuse", "/llms.txt", "/omee.mjs", "/install.sh"]);
+const HOME_PATHS = new Set(["/index.html", "/terms", "/abuse", "/llms.txt", "/omee.mjs", "/install.sh", "/.well-known/security.txt"]);
 
 interface Ctx {
   env: Env;
@@ -159,7 +159,7 @@ export async function handleDashboard(req: Request, env: Env, execCtx: { waitUnt
   const path = url.pathname;
   const asset = serveAsset(path);
   if (asset) return asset;
-  if (HOME_PATHS.has(path)) return null;
+  if (HOME_PATHS.has(path) || path.startsWith("/.well-known/")) return null; // public pages served by home.ts
 
   const session = await accountSession(req, env);
   const c: Ctx = { env, req, ctx: execCtx, url, session };

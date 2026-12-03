@@ -340,3 +340,20 @@ describe("22. headers and no inline script", () => {
     }
   });
 });
+
+describe("public pages stay public on the root host", () => {
+  it("serves every home.ts page without a session instead of redirecting to /login", async () => {
+    for (const [path, type] of [
+      ["/terms", "text/html"],
+      ["/abuse", "text/html"],
+      ["/llms.txt", "text/plain"],
+      ["/install.sh", "text/x-shellscript"],
+      ["/omee.mjs", "text/javascript"],
+      ["/.well-known/security.txt", "text/plain"],
+    ] as const) {
+      const r = await SELF.fetch(`http://${ROOT}${path}`, { redirect: "manual", headers: { "cf-connecting-ip": randIp() } });
+      expect(r.status, path).toBe(200);
+      expect(r.headers.get("content-type"), path).toContain(type);
+    }
+  });
+});
