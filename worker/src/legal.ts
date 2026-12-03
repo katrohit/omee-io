@@ -68,7 +68,7 @@ export const termsHtml = () =>
 <p>We may update these terms. The date above changes when we do, and using omee after that means you accept the new version. For material changes we will make a reasonable effort to tell signed-in users.</p>
 
 <h2>11. Contact</h2>
-<p>Questions about these terms: <a href="mailto:hello@omee.io">hello@omee.io</a>. Reports of abusive content: <a href="mailto:abuse@omee.io">abuse@omee.io</a>.</p>`,
+<p>Questions about these terms: <a href="mailto:hello@omee.io">hello@omee.io</a>. Reports of abusive content: <a href="mailto:abuse@omee.io">abuse@omee.io</a>. Security problems in omee itself: <a href="mailto:security@omee.io">security@omee.io</a>.</p>`,
   );
 
 export const abuseHtml = () =>
@@ -94,3 +94,13 @@ export const abuseHtml = () =>
 <h2>Other contacts</h2>
 <p>For a security problem in omee itself, email <a href="mailto:security@omee.io">security@omee.io</a> rather than posting it publicly. For anything else: <a href="mailto:hello@omee.io">hello@omee.io</a>.</p>`,
   );
+
+// RFC 9116. Expires is computed per request (about 11 months out) so the file never goes stale.
+export const securityTxt = (root: string, scheme: string, now = Date.now()) =>
+  [
+    "Contact: mailto:security@omee.io",
+    `Expires: ${new Date(now + 335 * 864e5).toISOString().replace(/\.\d+Z$/, "Z")}`,
+    "Preferred-Languages: en",
+    `Canonical: ${scheme}://${root}/.well-known/security.txt`,
+    "",
+  ].join("\n");
