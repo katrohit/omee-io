@@ -7,6 +7,10 @@ import type { Env } from "./types";
 
 export { AppDB } from "./app-do";
 
+function passthroughLabels(env: Env): Set<string> {
+  return new Set((env.ORIGIN_PASSTHROUGH ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (!env.ROOT_DOMAIN || !env.SESSION_SECRET) {
@@ -23,6 +27,9 @@ export default {
     const suffix = `.${h.root}`;
     if (host.endsWith(suffix)) {
       const label = host.slice(0, -suffix.length);
+      // Exception hosts (e.g. app.omee.io) keep going to whatever their DNS record points at.
+      // A same-zone subrequest goes to the origin, not back through this Worker.
+      if (passthroughLabels(env).has(label)) return fetch(req);
       if (!label.includes(".") && !RESERVED_SLUGS.has(label) && SLUG_RE.test(label)) {
         return handleSite(req, env, ctx, label);
       }

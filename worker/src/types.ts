@@ -10,4 +10,6 @@ export interface Env {
   SESSION_SECRET: string;
   EMAIL_API_KEY?: string;
   EMAIL_FROM?: string;
+  /** Comma-separated subdomain labels served by their DNS origin instead of the Worker (e.g. "app"). */
+  ORIGIN_PASSTHROUGH?: string;
 }

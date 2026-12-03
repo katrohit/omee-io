@@ -11,6 +11,7 @@ export default defineConfig(async () => {
         miniflare: {
           bindings: {
             ROOT_DOMAIN: "localhost:8787",
+            ORIGIN_PASSTHROUGH: "app",
             SESSION_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
             TEST_MIGRATIONS: migrations,
           },
