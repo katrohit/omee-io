@@ -27,4 +27,10 @@ describe("cli distribution", () => {
     expect(t).toContain("quizzes");
     expect(t).toContain("PDFs");
   });
+  it("home has a copy-prompt button", async () => {
+    const t = await (await SELF.fetch(`${root}/`)).text();
+    expect(t).toContain("Copy prompt for agent");
+    expect(t).toContain("© 2026 omee.io – tiny host for agents");
+    expect(t).toContain('id="prompt"');
+  });
 });
