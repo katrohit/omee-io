@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pushes deployment credentials and config into a GitHub *environment*, so nothing lives in the repo.
 #   secrets:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SESSION_SECRET (generated once), EMAIL_API_KEY (if set)
-#   variables: D1_DATABASE_ID
+#   variables: D1_DATABASE_ID, ADMIN_EMAIL (if set)
 # Values are read from the environment or the gitignored ./.dev.vars and are never printed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,6 +23,10 @@ else
   put_secret SESSION_SECRET "$(openssl rand -base64 32)"
 fi
 if [ -n "${EMAIL_API_KEY:-}" ]; then put_secret EMAIL_API_KEY "$EMAIL_API_KEY"; fi
+
+if [ -n "${ADMIN_EMAIL:-}" ]; then
+  gh variable set ADMIN_EMAIL --env "$ENVIRONMENT" --repo "$REPO" --body "$ADMIN_EMAIL" >/dev/null && echo "variable ADMIN_EMAIL -> $ENVIRONMENT"
+fi
 
 if [ -n "${D1_DATABASE_ID:-}" ]; then
   gh variable set D1_DATABASE_ID --env "$ENVIRONMENT" --repo "$REPO" --body "$D1_DATABASE_ID" >/dev/null && echo "variable D1_DATABASE_ID -> $ENVIRONMENT"

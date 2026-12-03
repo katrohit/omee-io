@@ -10,6 +10,8 @@ export interface Env {
   SESSION_SECRET: string;
   EMAIL_API_KEY?: string;
   EMAIL_FROM?: string;
+  /** Where new-signup notifications go. Unset = no notification. Set from the GitHub Production environment. */
+  ADMIN_EMAIL?: string;
   /** Comma-separated subdomain labels served by their DNS origin instead of the Worker (e.g. "app"). */
   ORIGIN_PASSTHROUGH?: string;
   /** Max bytes of live files one email may keep across all its sites. Default 5 MiB. */
