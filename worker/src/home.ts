@@ -53,6 +53,11 @@ Free. Sites are permanent while the account exists, up to 5 MB of files per emai
 
 The CLI is a single file served from ${scheme}://${root}/omee.mjs, so it always matches this API.
 
+Can't install anything (sandboxed, read-only home)? Run it without installing, from the current folder:
+
+    curl -fsSL ${scheme}://${root}/omee.mjs -o omee.mjs
+    node omee.mjs login you@example.com       # then use \`node omee.mjs\` wherever this page says \`omee\`
+
 ## Sign in (once)
 
     omee login you@example.com     # emails a 6-digit code; paste it when asked, or pass --code
