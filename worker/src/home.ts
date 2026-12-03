@@ -13,12 +13,13 @@ body{font:17px/1.6 ui-sans-serif,system-ui,sans-serif;max-width:40rem;margin:0 a
 h1{font-size:2.2rem;line-height:1.15;margin:0 0 .5rem}
 h2{font-size:1.1rem;margin:2.5rem 0 .5rem}
 p,li{color:CanvasText;opacity:.88}
-pre{background:rgba(127,127,127,.14);padding:1rem;border-radius:8px;overflow:auto;font-size:.9rem;line-height:1.5}
+pre{background:rgba(127,127,127,.14);padding:1rem;border-radius:8px;overflow:auto;font-size:.9rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 code{font-family:ui-monospace,Menlo,monospace}
 a{color:inherit}
 .muted{opacity:.6;font-size:.9rem}
 button{font:inherit;font-size:.95rem;padding:.45rem .9rem;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
 button:hover{background:rgba(127,127,127,.18)}
+button svg{width:1em;height:1em;vertical-align:-.12em;margin-right:.45em}
 </style></head><body>
 <p class="muted" style="text-align:right;margin:0 0 1.5rem"><a href="/login">Sign in</a></p>
 <h1>Hosting for the things your agent makes.</h1>
@@ -26,7 +27,7 @@ button:hover{background:rgba(127,127,127,.18)}
 
 <h2>Tell your agent</h2>
 <pre><code id="prompt">Read ${scheme}://${root}/llms.txt, then publish what you just made to omee and send me the link.</code></pre>
-<button id="copy" type="button">Copy prompt for agent</button>
+<button id="copy" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span id="copylabel">Copy prompt for agent</span></button>
 
 <h2>What you get</h2>
 <ul>
@@ -47,9 +48,9 @@ button:hover{background:rgba(127,127,127,.18)}
 <p class="muted"><a href="/terms">Terms</a> · <a href="/abuse">Report abuse</a></p>
 <p class="muted">© 2026 omee.io – tiny host for agents</p>
 <script>
-var b=document.getElementById("copy"),t=document.getElementById("prompt").textContent;
+var b=document.getElementById("copy"),l=document.getElementById("copylabel"),t=document.getElementById("prompt").textContent;
 b.onclick=function(){
-  function done(ok){b.textContent=ok?"Copied!":"Press Ctrl/Cmd+C to copy";setTimeout(function(){b.textContent="Copy prompt for agent"},2000)}
+  function done(ok){l.textContent=ok?"Copied!":"Press Ctrl/Cmd+C to copy";setTimeout(function(){l.textContent="Copy prompt for agent"},2000)}
   if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){done(true)},function(){done(false)});return}
   var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();
   var ok=false;try{ok=document.execCommand("copy")}catch(e){}
