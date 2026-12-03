@@ -249,11 +249,11 @@ describe("16. data tab", () => {
       await api(`/v1/sites/${o.slug}/data/notes`, o.key, { method: "POST", json: { id: `d${String(i).padStart(2, "0")}`, data: { text: `t${i}` } } });
     }
     const first = await (await dash(`/sites/${o.slug}/data/notes`, o.cookie)).text();
-    expect((first.match(/<tr><td><a href/g) ?? []).length).toBe(50);
+    expect((first.match(/<tr><td data-label="ID"><a href/g) ?? []).length).toBe(50);
     const m = /href="([^"]*cursor=[^"]*)"/.exec(first);
     expect(m).not.toBeNull();
     const second = await (await dash(m![1].replace(/&amp;/g, "&"), o.cookie)).text();
-    expect((second.match(/<tr><td><a href/g) ?? []).length).toBe(2);
+    expect((second.match(/<tr><td data-label="ID"><a href/g) ?? []).length).toBe(2);
   });
 });
 
@@ -315,10 +315,8 @@ describe("pages", () => {
     await setAccess(o.key, o.slug, { mode: "restricted", allowedEmails: ["a@example.com", "b@example.com"] });
     const html = await (await dash("/sites", o.cookie)).text();
     expect(html).toContain(o.slug);
-    expect(html).toContain("restricted");
-    expect(html).toMatch(/<td>2<\/td>/);
-    expect(html).toMatch(/<td>1<\/td>/);
-    expect(html).toContain("/open");
+    expect(html).toContain("Restricted");
+    expect(html).toContain("1 doc · 2 allowed");
     const empty = await (await dash("/sites", await dashLogin(`${uniq("e")}@example.com`))).text();
     expect(empty).toContain("omee publish");
   });
@@ -362,5 +360,19 @@ describe("misc", () => {
     expect((await SELF.fetch(rootUrl("/sites"), { method: "PUT", redirect: "manual", headers: { cookie: o.cookie } })).status).toBe(404);
     const u = await newUser();
     expect(u.key).toBeTruthy();
+  });
+});
+
+describe("sidebar", () => {
+  it("lists the owner's sites and keys in collapsible groups, highlights the current site, and never shows a full key", async () => {
+    const o = await ownerWithSite({ "index.html": "x" });
+    const html = await (await dash(`/sites/${o.slug}`, o.cookie)).text();
+    expect(html).toContain(`<details data-k="sites" open>`);
+    expect(html).toContain(`<details data-k="keys"`);
+    expect(html).toContain(`href="/sites/${o.slug}" aria-current="page"`);
+    expect(html).toContain(`id="nav-toggle"`);
+    expect(html).not.toContain(o.key);
+    const other = await (await dash("/sites", await dashLogin(`${uniq("s")}@example.com`))).text();
+    expect(other).not.toContain(o.slug);
   });
 });
