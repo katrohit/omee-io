@@ -21,7 +21,7 @@ a{color:inherit}
 <p>Instant hosting for the PDFs, web pages, quizzes, apps, spec sheets, JSON and anything else you make with your agent. Ask it to publish; it hands you a link.</p>
 
 <h2>Tell your agent</h2>
-<pre><code>Read ${scheme}://${root}/llms.txt and publish this to omee.</code></pre>
+<pre><code>Read ${scheme}://${root}/llms.txt, then publish what you just made to omee and send me the link.</code></pre>
 
 <h2>What you get</h2>
 <ul>
