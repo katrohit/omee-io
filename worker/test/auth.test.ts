@@ -76,7 +76,7 @@ describe("3. restricted site", () => {
     const asViewer = await siteFetch(t.slug, "/", { cookie: t.cookies[0] });
     expect(asViewer.status).toBe(200);
     const me = (await (await siteFetch(t.slug, "/.omee/me", { cookie: t.cookies[0] })).json()) as any;
-    expect(me).toEqual({ email: t.viewers[0], level: "viewer" });
+    expect(me).toEqual({ email: t.viewers[0], level: "viewer", method: "magic" });
     const meOwner = (await (await siteFetch(t.slug, "/.omee/me", { cookie: t.ownerCookie })).json()) as any;
     expect(meOwner.level).toBe("owner");
   });
@@ -165,7 +165,7 @@ describe("5. handoff token", () => {
     const t = await restrictedSite({}, 1);
     const acc = (await (await api(`/v1/sites/${t.slug}/access`, t.owner.key)).json()) as any;
     const now = Math.floor(Date.now() / 1000);
-    const payload = { typ: "handoff", slug: t.slug, host: `${t.slug}.${ROOT}`, email: t.viewers[0], pv: acc.policyVersion, jti: `jti-${uniq()}-padding`, exp: now + 60 };
+    const payload = { typ: "handoff", slug: t.slug, host: `${t.slug}.${ROOT}`, email: t.viewers[0], m: "magic", pv: acc.policyVersion, jti: `jti-${uniq()}-padding`, exp: now + 60 };
     return { t, payload };
   }
   const use = (slug: string, token: string) => SELF.fetch(siteUrl(slug, `/.omee/session?t=${token}`), { redirect: "manual" });

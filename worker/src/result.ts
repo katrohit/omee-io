@@ -5,7 +5,8 @@ export type ErrCode =
   | "version_mismatch"
   | "invalid"
   | "too_large"
-  | "rate_limited";
+  | "rate_limited"
+  | "quota_exceeded";
 
 export const STATUS: Record<ErrCode, number> = {
   forbidden: 403,
@@ -15,6 +16,7 @@ export const STATUS: Record<ErrCode, number> = {
   invalid: 400,
   too_large: 413,
   rate_limited: 429,
+  quota_exceeded: 403,
 };
 
 export type Fail = { ok: false; status: number; code: ErrCode; message: string };
