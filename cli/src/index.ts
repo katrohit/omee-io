@@ -194,6 +194,16 @@ async function cmdPublish(a: Args): Promise<void> {
     const created = await call("POST", "/v1/sites", { json: {} });
     slug = created.slug as string;
     console.log(`created site ${slug}`);
+  } else {
+    // A requested slug that doesn't exist yet is claimed now. Someone else's slug gives a clear
+    // `conflict` from the server; our own existing site is simply updated.
+    try {
+      await call("GET", `/v1/sites/${enc(slug)}`);
+    } catch (e) {
+      if (!(e instanceof CliError) || e.code !== "not_found") throw e;
+      await call("POST", "/v1/sites", { json: { slug } });
+      console.log(`created site ${slug}`);
+    }
   }
   const uploadId = randomBytes(12).toString("base64url");
   const manifest: { path: string; size: number; sha256: string; contentType: string }[] = [];
