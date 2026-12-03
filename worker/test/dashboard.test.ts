@@ -357,3 +357,12 @@ describe("public pages stay public on the root host", () => {
     }
   });
 });
+
+describe("www", () => {
+  it("redirects to the root domain, keeping path and query", async () => {
+    const r = await SELF.fetch(`http://www.${ROOT}/login?next=%2Fkeys`, { redirect: "manual" });
+    expect(r.status).toBe(308);
+    expect(r.headers.get("location")).toBe(`http://${ROOT}/login?next=%2Fkeys`);
+    expect((await SELF.fetch(`http://www.${ROOT}/`, { redirect: "manual" })).headers.get("location")).toBe(`http://${ROOT}/`);
+  });
+});
