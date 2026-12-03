@@ -36,7 +36,7 @@ const COL_RE = /^[a-z][a-z0-9_]{0,63}$/;
 const PAGE_SIZE = 50;
 
 /** Paths on the root host that stay public and keep being served by the home page module. */
-const HOME_PATHS = new Set(["/index.html", "/terms", "/abuse", "/llms.txt", "/omee.mjs", "/install.sh", "/.well-known/security.txt"]);
+const HOME_PATHS = new Set(["/index.html", "/terms", "/privacy", "/abuse", "/llms.txt", "/omee.mjs", "/install.sh", "/.well-known/security.txt"]);
 
 interface Ctx {
   env: Env;
