@@ -16,6 +16,8 @@ preview_urls = false
 [vars]
 ROOT_DOMAIN = "omee.io"
 EMAIL_FROM = "omee <login@omee.io>"
+# Subdomains that bypass the Worker and go to their own DNS origin (comma-separated).
+ORIGIN_PASSTHROUGH = "app"
 
 [[d1_databases]]
 binding = "DB"
