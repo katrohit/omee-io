@@ -1,6 +1,6 @@
 import { hosts } from "./config";
 import { CLI_SOURCE } from "./generated/cli-source";
-import { abuseHtml, termsHtml } from "./legal";
+import { abuseHtml, securityTxt, termsHtml } from "./legal";
 import type { Env } from "./types";
 
 const html = (root: string, scheme: string) => `<!doctype html>
@@ -127,6 +127,9 @@ export function handleHome(req: Request, env: Env): Response {
   if (url.pathname === "/terms" || url.pathname === "/abuse") {
     const body = url.pathname === "/terms" ? termsHtml() : abuseHtml();
     return new Response(body, { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+  }
+  if (url.pathname === "/.well-known/security.txt") {
+    return new Response(securityTxt(h.root, h.scheme), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
   }
   if (url.pathname === "/llms.txt") {
     return new Response(llms(h.root, h.scheme), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
