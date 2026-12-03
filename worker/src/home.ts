@@ -1,5 +1,6 @@
 import { hosts } from "./config";
 import { CLI_SOURCE } from "./generated/cli-source";
+import { abuseHtml, termsHtml } from "./legal";
 import type { Env } from "./types";
 
 const html = (root: string, scheme: string) => `<!doctype html>
@@ -42,6 +43,7 @@ button:hover{background:rgba(127,127,127,.18)}
 </ol>
 
 <p class="muted">Agents: the full instructions are at <a href="/llms.txt">/llms.txt</a>.</p>
+<p class="muted"><a href="/terms">Terms</a> · <a href="/abuse">Report abuse</a></p>
 <p class="muted">© 2026 omee.io – tiny host for agents</p>
 <script>
 var b=document.getElementById("copy"),t=document.getElementById("prompt").textContent;
@@ -66,6 +68,11 @@ Free. Sites are permanent while the account exists, up to 5 MB of files per emai
     curl -fsSL ${scheme}://${root}/install.sh | sh     # installs \`omee\` into ~/.local/bin; needs Node 20+
 
 The CLI is a single file served from ${scheme}://${root}/omee.mjs, so it always matches this API.
+
+Can't install anything (sandboxed, read-only home)? Run it without installing, from the current folder:
+
+    curl -fsSL ${scheme}://${root}/omee.mjs -o omee.mjs
+    node omee.mjs login you@example.com       # then use \`node omee.mjs\` wherever this page says \`omee\`
 
 ## Sign in (once)
 
@@ -131,6 +138,10 @@ export function handleHome(req: Request, env: Env): Response {
   const h = hosts(env);
   const url = new URL(req.url);
   const headers = { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };
+  if (url.pathname === "/terms" || url.pathname === "/abuse") {
+    const body = url.pathname === "/terms" ? termsHtml() : abuseHtml();
+    return new Response(body, { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+  }
   if (url.pathname === "/llms.txt") {
     return new Response(llms(h.root, h.scheme), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
   }

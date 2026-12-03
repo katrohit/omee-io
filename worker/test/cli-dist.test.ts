@@ -21,6 +21,7 @@ describe("cli distribution", () => {
     const t = await (await SELF.fetch(`${root}/llms.txt`)).text();
     expect(t).not.toContain("npm install");
     expect(t).toContain("/install.sh");
+    expect(t).toContain("node omee.mjs login");
   });
   it("home page describes more than folders", async () => {
     const t = await (await SELF.fetch(`${root}/`)).text();
