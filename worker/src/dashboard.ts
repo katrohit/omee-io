@@ -55,7 +55,7 @@ function respond(body: string, status = 200, extra: Record<string, string> = {})
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": CSP,
       "cache-control": "no-store",
-      "referrer-policy": "no-referrer",
+      "referrer-policy": "same-origin",
       "x-content-type-options": "nosniff",
       ...extra,
     },

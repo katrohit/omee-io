@@ -313,7 +313,8 @@ describe("22. headers and no inline script", () => {
       const r = await dash(p, c);
       expect(r.headers.get("content-security-policy"), p).toBe(CSP);
       expect(r.headers.get("cache-control"), p).toBe("no-store");
-      expect(r.headers.get("referrer-policy"), p).toBe("no-referrer");
+      // same-origin, not no-referrer: no-referrer makes browsers send "Origin: null" on form POSTs, which the CSRF origin check rejects.
+      expect(r.headers.get("referrer-policy"), p).toBe("same-origin");
       expect(r.headers.get("x-content-type-options"), p).toBe("nosniff");
       const html = await r.text();
       expect(/<script(?![^>]*\ssrc=)/i.test(html), `${p} inline script`).toBe(false);
