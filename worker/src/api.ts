@@ -1,26 +1,46 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { RESERVED_SLUGS, SLUG_RE, hosts, nowSec, siteUrl } from "./config";
-import { randomToken, sha256Hex, sixDigitCode, timingSafeEqual, ulid } from "./crypto";
+import { hosts, nowSec, siteUrl } from "./config";
+import { normalizeUserCode, randomToken, sha256Hex, showUserCode, sixDigitCode, timingSafeEqual, ulid, userCode } from "./crypto";
 import { appDb, errorResponse, handleData } from "./data-routes";
-import { codeEmail, inviteEmail, isConsole, pickSender, signupNotifyEmail } from "./email";
+import { codeEmail, isConsole, pickSender } from "./email";
 import { clientIp, hit } from "./ratelimit";
-import { fail, type ErrCode } from "./result";
+import { fail, type ErrCode, type Fail } from "./result";
 import { parseManifest } from "./rules";
-import { getSite, policyOf, type Site } from "./site";
+import { authOrigin } from "./config";
+import { ensureUser } from "./account";
+import {
+  EMAIL_RE,
+  VERSIONS_KEPT,
+  activate,
+  createKey,
+  createSite,
+  deleteSite,
+  deletePrefix,
+  listKeys,
+  liveUsage,
+  pruneVersions,
+  quotaMessage,
+  quotaOf,
+  restoreVersion,
+  revokeKey,
+  setAccess,
+  usedElsewhere,
+} from "./services";
+import { getSite, type Site } from "./site";
 import type { Env } from "./types";
 
 const MAX_FILES = 200;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_RULES_BYTES = 64 * 1024;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 const UPLOAD_RE = /^[A-Za-z0-9_-]{8,64}$/;
-const DEFAULT_QUOTA_BYTES = 5 * 1024 * 1024;
-const VERSIONS_KEPT = 3; // the live version plus the newest others, per site
 const STALE_PENDING_MS = 60 * 60 * 1000;
+const DEVICE_TTL_SEC = 600;
+const DEVICE_INTERVAL_SEC = 5;
 
 type Vars = { email: string };
+const quotaError = (env: Env, elsewhere: number, needed: number) => err("too_large", quotaMessage(env, elsewhere, needed));
+const failResp = (f: Fail) => errorResponse(f);
 type C = Context<{ Bindings: Env; Variables: Vars }>;
 
 export const apiApp = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -36,50 +56,6 @@ export function safePath(raw: string): string | null {
   if (segs.some((s) => s === "" || s === "." || s === "..")) return null;
   return raw;
 }
-
-async function deletePrefix(bucket: R2Bucket, prefix: string): Promise<void> {
-  let cursor: string | undefined;
-  do {
-    const l = await bucket.list({ prefix, cursor, limit: 1000 });
-    if (l.objects.length) await bucket.delete(l.objects.map((o) => o.key));
-    cursor = l.truncated ? l.cursor : undefined;
-  } while (cursor);
-}
-
-// ------------------------------------------------------------------ storage quota
-
-const quotaOf = (env: Env): number => {
-  const n = Number(env.ACCOUNT_QUOTA_BYTES);
-  return Number.isFinite(n) && n > 0 ? n : DEFAULT_QUOTA_BYTES;
-};
-
-const sumSizes = (manifest: string): number => {
-  try {
-    return (JSON.parse(manifest) as { size?: number }[]).reduce((a, f) => a + (f.size ?? 0), 0);
-  } catch {
-    return 0;
-  }
-};
-
-const fmtBytes = (n: number): string => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`);
-
-/** Bytes of the live (current) version of each of an email's sites. */
-async function liveUsage(env: Env, email: string): Promise<{ slug: string; bytes: number }[]> {
-  const rows = await env.DB
-    .prepare("SELECT s.slug AS slug, v.manifest AS manifest FROM sites s JOIN versions v ON v.id = s.current_version WHERE s.owner_email = ?")
-    .bind(email)
-    .all<{ slug: string; manifest: string }>();
-  return rows.results.map((r) => ({ slug: r.slug, bytes: sumSizes(r.manifest) }));
-}
-
-const usedElsewhere = async (env: Env, email: string, slug: string): Promise<number> =>
-  (await liveUsage(env, email)).filter((u) => u.slug !== slug).reduce((a, u) => a + u.bytes, 0);
-
-const quotaError = (env: Env, elsewhere: number, needed: number) =>
-  err(
-    "too_large",
-    `storage limit: one email can keep ${fmtBytes(quotaOf(env))} of live files across all its sites. Your other sites use ${fmtBytes(elsewhere)} and this site would need ${fmtBytes(needed)}.`,
-  );
 
 /** Sums this upload's staged bytes (excluding `ownKey`) and clears abandoned uploads older than an hour. */
 async function stagedBytes(bucket: R2Bucket, slug: string, uploadId: string, ownKey: string): Promise<number> {
@@ -100,37 +76,12 @@ async function stagedBytes(bucket: R2Bucket, slug: string, uploadId: string, own
   return total;
 }
 
-/** Keep the live version plus the newest others; delete the rest so history cannot grow without bound. */
-async function pruneVersions(env: Env, slug: string): Promise<void> {
-  const site = await getSite(env, slug);
-  const rows = await env.DB
-    .prepare("SELECT id FROM versions WHERE slug = ? AND finalized_at IS NOT NULL ORDER BY id DESC")
-    .bind(slug)
-    .all<{ id: string }>();
-  const keep = new Set<string>([...(site?.current_version ? [site.current_version] : []), ...rows.results.slice(0, VERSIONS_KEPT).map((r) => r.id)]);
-  for (const r of rows.results) {
-    if (keep.has(r.id)) continue;
-    await deletePrefix(env.SITES, `sites/${slug}/${r.id}/`);
-    await env.DB.prepare("DELETE FROM versions WHERE id = ?").bind(r.id).run();
-  }
-}
-
 async function ownedSite(c: C, slug: string): Promise<Site | Response> {
   const site = await getSite(c.env, slug);
   if (!site || site.owner_email !== c.get("email")) return err("not_found", "no such site");
   return site;
 }
 const isResp = (x: unknown): x is Response => x instanceof Response;
-
-function randomSlug(): string {
-  const adj = ["amber", "brisk", "calm", "dapper", "eager", "fuzzy", "gentle", "happy", "icy", "jolly", "keen", "lucid", "mellow", "nimble", "quiet", "rapid", "sunny", "tidy", "vivid", "witty"];
-  const noun = ["harbor", "meadow", "falcon", "lantern", "orchid", "pebble", "river", "summit", "thicket", "voyage", "willow", "zephyr", "comet", "ember", "glacier", "island", "maple", "otter", "prairie", "quartz"];
-  const pick = (a: string[]) => a[crypto.getRandomValues(new Uint32Array(1))[0] % a.length];
-  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
-  let suffix = "";
-  for (const b of crypto.getRandomValues(new Uint8Array(4))) suffix += alphabet[b % alphabet.length];
-  return `${pick(adj)}-${pick(noun)}-${suffix}`;
-}
 
 const manifestFile = z.object({
   path: z.string().max(512),
@@ -178,25 +129,74 @@ apiApp.post("/v1/auth/verify-code", async (c) => {
 
   const now = nowSec();
   const res = await env.DB
-    .prepare("UPDATE magic_links SET used_at = ? WHERE token_hash = ? AND purpose = 'cli' AND email = ? AND used_at IS NULL AND expires_at > ?")
+    .prepare("UPDATE magic_links SET used_at = ? WHERE token_hash = ? AND purpose = 'cli' AND slug IS NULL AND email = ? AND used_at IS NULL AND expires_at > ?")
     .bind(now, await sha256Hex(`${email}:${code}`), email, now)
     .run();
   if (res.meta.changes !== 1) return err("invalid", "invalid or expired code");
 
-  const created = await env.DB.prepare("INSERT OR IGNORE INTO users (email, created_at) VALUES (?, ?)").bind(email, now).run();
   // Admin heads-up on a genuinely new account (not on repeat logins). Never blocks or fails the login.
-  const admin = env.ADMIN_EMAIL?.trim();
-  if (created.meta.changes === 1 && admin) {
-    c.executionCtx.waitUntil(
-      pickSender(env).send({ to: admin, ...signupNotifyEmail(email, new Date()) }).catch(() => undefined),
-    );
-  }
-  const apiKey = `omee_${randomToken(32)}`;
-  await env.DB
-    .prepare("INSERT INTO api_keys (id, email, key_hash, created_at) VALUES (?, ?, ?, ?)")
-    .bind(ulid(), email, await sha256Hex(apiKey), now)
-    .run();
+  await ensureUser(env, c.executionCtx, email);
+  const k = await createKey(env, email, "cli", { explicit: false });
+  if (!k.ok) return failResp(k);
+  const apiKey = k.value.apiKey;
   return c.json({ apiKey, email });
+});
+
+// ------------------------------------------------- CLI login via the browser
+
+apiApp.post("/v1/auth/device", async (c) => {
+  const env = c.env;
+  if (!(await hit(env.DB, `dev:ip:${clientIp(c.req.raw)}`, 20, 3600))) return err("rate_limited", "too many login attempts, try again later");
+  const deviceCode = randomToken(32);
+  const hash = await sha256Hex(deviceCode);
+  const exp = nowSec() + DEVICE_TTL_SEC;
+  for (let i = 0; i < 5; i++) {
+    const code = userCode();
+    try {
+      await env.DB.prepare("INSERT INTO cli_devices (device_code_hash, user_code, expires_at) VALUES (?, ?, ?)").bind(hash, code, exp).run();
+      return c.json({
+        deviceCode,
+        userCode: showUserCode(code),
+        verificationUrl: `${authOrigin(env)}/device?code=${showUserCode(code)}`,
+        expiresIn: DEVICE_TTL_SEC,
+        interval: DEVICE_INTERVAL_SEC,
+      });
+    } catch {
+      /* user_code collision: try another */
+    }
+  }
+  return err("conflict", "could not allocate a code, try again");
+});
+
+apiApp.post("/v1/auth/device/poll", async (c) => {
+  const env = c.env;
+  const body = await c.req.json().catch(() => null);
+  const deviceCode = typeof body?.deviceCode === "string" ? body.deviceCode : "";
+  if (!deviceCode || deviceCode.length > 200) return c.json({ status: "expired" });
+  const hash = await sha256Hex(deviceCode);
+  const row = await env.DB
+    .prepare("SELECT email, expires_at, last_poll_at, consumed_at FROM cli_devices WHERE device_code_hash = ?")
+    .bind(hash)
+    .first<{ email: string | null; expires_at: number; last_poll_at: number | null; consumed_at: number | null }>();
+  const now = nowSec();
+  if (!row || row.consumed_at !== null || row.expires_at <= now) return c.json({ status: "expired" });
+
+  // Polling faster than `interval` is told to slow down (and the clock restarts, so hammering never wins).
+  const nowMs = Date.now();
+  await env.DB.prepare("UPDATE cli_devices SET last_poll_at = ? WHERE device_code_hash = ?").bind(nowMs, hash).run();
+  if (row.last_poll_at !== null && nowMs - row.last_poll_at < DEVICE_INTERVAL_SEC * 1000) return c.json({ status: "slow_down" });
+  if (!row.email) return c.json({ status: "pending" });
+
+  // Atomic single use: only one poll can turn a completed code into a key.
+  const res = await env.DB
+    .prepare("UPDATE cli_devices SET consumed_at = ? WHERE device_code_hash = ? AND consumed_at IS NULL AND email IS NOT NULL AND expires_at > ?")
+    .bind(now, hash, now)
+    .run();
+  if (res.meta.changes !== 1) return c.json({ status: "expired" });
+  await ensureUser(env, c.executionCtx, row.email);
+  const k = await createKey(env, row.email, "cli", { explicit: false });
+  if (!k.ok) return failResp(k);
+  return c.json({ status: "done", apiKey: k.value.apiKey, email: row.email });
 });
 
 // -------------------------------------------------------- bearer API key
@@ -205,7 +205,7 @@ apiApp.use("/v1/*", async (c, next) => {
   const m = /^Bearer (omee_[A-Za-z0-9_-]{20,100})$/.exec(c.req.header("authorization") ?? "");
   if (!m) return err("forbidden", "missing or invalid API key");
   const hash = await sha256Hex(m[1]);
-  const row = await c.env.DB.prepare("SELECT email, key_hash FROM api_keys WHERE key_hash = ?").bind(hash).first<{ email: string; key_hash: string }>();
+  const row = await c.env.DB.prepare("SELECT email, key_hash FROM api_keys WHERE key_hash = ? AND revoked_at IS NULL").bind(hash).first<{ email: string; key_hash: string }>();
   if (!row || !timingSafeEqual(row.key_hash, hash)) return err("forbidden", "missing or invalid API key");
   c.set("email", row.email);
   c.executionCtx.waitUntil(c.env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE key_hash = ?").bind(nowSec(), hash).run().then(() => undefined));
@@ -242,25 +242,8 @@ apiApp.get("/v1/sites", async (c) => {
 
 apiApp.post("/v1/sites", async (c) => {
   const body = await c.req.json().catch(() => ({}));
-  let slug: string | undefined = typeof body?.slug === "string" ? body.slug : undefined;
-  if (slug !== undefined) {
-    if (!SLUG_RE.test(slug)) return err("invalid", "slug must match ^[a-z][a-z0-9-]{2,40}$");
-    if (RESERVED_SLUGS.has(slug)) return err("invalid", "that slug is reserved");
-  }
-  const now = nowSec();
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const candidate = slug ?? randomSlug();
-    try {
-      await c.env.DB
-        .prepare("INSERT INTO sites (slug, owner_email, created_at, updated_at) VALUES (?, ?, ?, ?)")
-        .bind(candidate, c.get("email"), now, now)
-        .run();
-      return c.json({ slug: candidate, url: siteUrl(c.env, candidate) }, 201);
-    } catch {
-      if (slug) return err("conflict", "that slug is taken");
-    }
-  }
-  return err("conflict", "could not allocate a slug, try again");
+  const r = await createSite(c.env, c.get("email"), typeof body?.slug === "string" ? body.slug : undefined);
+  return r.ok ? c.json(r.value, 201) : failResp(r);
 });
 
 apiApp.get("/v1/sites/:slug", async (c) => {
@@ -271,13 +254,7 @@ apiApp.get("/v1/sites/:slug", async (c) => {
 apiApp.delete("/v1/sites/:slug", async (c) => {
   const s = await ownedSite(c, c.req.param("slug"));
   if (isResp(s)) return s;
-  await deletePrefix(c.env.SITES, `sites/${s.slug}/`);
-  await c.env.DB.batch([
-    c.env.DB.prepare("DELETE FROM versions WHERE slug = ?").bind(s.slug),
-    c.env.DB.prepare("DELETE FROM magic_links WHERE slug = ?").bind(s.slug),
-    c.env.DB.prepare("DELETE FROM sites WHERE slug = ?").bind(s.slug),
-  ]);
-  await appDb(c.env, s.slug).destroy();
+  await deleteSite(c.env, s);
   return c.json({ ok: true });
 });
 
@@ -321,15 +298,6 @@ apiApp.put("/v1/sites/:slug/files/*", async (c) => {
 
 const canonical = (files: ManifestFile[]) =>
   JSON.stringify([...files].sort((a, b) => (a.path < b.path ? -1 : 1)).map((f) => [f.path, f.size, f.sha256, f.contentType]));
-
-async function activate(env: Env, site: Site, versionId: string, rules: object): Promise<void> {
-  await env.DB
-    .prepare("UPDATE sites SET current_version = ?, rules_json = ?, updated_at = ? WHERE slug = ?")
-    .bind(versionId, JSON.stringify(rules), nowSec(), site.slug)
-    .run();
-  const fresh = await getSite(env, site.slug);
-  if (fresh) await appDb(env, site.slug).syncPolicy(policyOf(fresh));
-}
 
 apiApp.post("/v1/sites/:slug/finalize", async (c) => {
   const env = c.env;
@@ -437,24 +405,8 @@ apiApp.get("/v1/sites/:slug/versions", async (c) => {
 apiApp.post("/v1/sites/:slug/versions/:id/restore", async (c) => {
   const s = await ownedSite(c, c.req.param("slug"));
   if (isResp(s)) return s;
-  const id = c.req.param("id");
-  const v = await c.env.DB
-    .prepare("SELECT id, manifest FROM versions WHERE id = ? AND slug = ? AND finalized_at IS NOT NULL")
-    .bind(id, s.slug)
-    .first<{ id: string; manifest: string }>();
-  if (!v) return err("not_found", "no such version");
-  const elsewhere = await usedElsewhere(c.env, c.get("email"), s.slug);
-  if (elsewhere + sumSizes(v.manifest) > quotaOf(c.env)) return quotaError(c.env, elsewhere, sumSizes(v.manifest));
-  let rules: object = {};
-  const files = JSON.parse(v.manifest) as ManifestFile[];
-  if (files.some((f) => f.path === ".omee/app.json")) {
-    const obj = await c.env.SITES.get(`sites/${s.slug}/${v.id}/.omee/app.json`);
-    const r = parseManifest(obj ? await obj.text() : "");
-    if (!r.ok) return err("invalid", r.message);
-    rules = r.manifest;
-  }
-  await activate(c.env, s, v.id, rules);
-  return c.json({ versionId: v.id, url: siteUrl(c.env, s.slug) });
+  const r = await restoreVersion(c.env, s, c.req.param("id"));
+  return r.ok ? c.json(r.value) : failResp(r);
 });
 
 // ----------------------------------------------------------------- access
@@ -463,6 +415,7 @@ const accessView = (s: Site) => ({
   mode: s.mode,
   allowedEmails: s.allowed_emails,
   allowedDomains: s.allowed_domains,
+  methods: s.auth_methods,
   policyVersion: s.policy_version,
 });
 
@@ -472,47 +425,25 @@ apiApp.get("/v1/sites/:slug/access", async (c) => {
 });
 
 apiApp.patch("/v1/sites/:slug/access", async (c) => {
-  const env = c.env;
   const s = await ownedSite(c, c.req.param("slug"));
   if (isResp(s)) return s;
-  const p = z
-    .object({
-      mode: z.enum(["public", "restricted"]),
-      allowedEmails: z.array(z.string()).max(200).optional(),
-      allowedDomains: z.array(z.string()).max(20).optional(),
-      notify: z.boolean().optional(),
-    })
-    .safeParse(await c.req.json().catch(() => null));
-  if (!p.success) return err("invalid", `bad request: ${p.error.issues[0]?.message ?? "invalid"} (max 200 emails, 20 domains)`);
+  const r = await setAccess(c.env, c.executionCtx, s, await c.req.json().catch(() => null));
+  return r.ok ? c.json(accessView(r.value)) : failResp(r);
+});
 
-  let emails = s.allowed_emails;
-  if (p.data.allowedEmails) {
-    emails = [...new Set(p.data.allowedEmails.map((e) => e.trim().toLowerCase()))];
-    const badEmail = emails.find((e) => !EMAIL_RE.test(e) || e.length > 254);
-    if (badEmail !== undefined) return err("invalid", `invalid email: ${badEmail.slice(0, 80)}`);
-  }
-  let domains = s.allowed_domains;
-  if (p.data.allowedDomains) {
-    domains = [...new Set(p.data.allowedDomains.map((d) => d.trim().toLowerCase().replace(/^@/, "")))];
-    const badDomain = domains.find((d) => !DOMAIN_RE.test(d));
-    if (badDomain !== undefined) return err("invalid", `invalid domain: ${badDomain.slice(0, 80)}`);
-  }
+// -------------------------------------------------------------------- keys
 
-  await env.DB
-    .prepare("UPDATE sites SET mode = ?, allowed_emails = ?, allowed_domains = ?, policy_version = policy_version + 1, updated_at = ? WHERE slug = ?")
-    .bind(p.data.mode, JSON.stringify(emails), JSON.stringify(domains), nowSec(), s.slug)
-    .run();
-  const fresh = (await getSite(env, s.slug))!;
-  // Closes sockets issued under the old policy_version and re-checks subscriptions.
-  await appDb(env, s.slug).syncPolicy(policyOf(fresh));
+apiApp.get("/v1/keys", async (c) => c.json({ keys: await listKeys(c.env, c.get("email")) }));
 
-  if (p.data.notify) {
-    const added = emails.filter((e) => !s.allowed_emails.includes(e));
-    const sender = pickSender(env);
-    const msg = inviteEmail(s.slug, siteUrl(env, s.slug));
-    c.executionCtx.waitUntil(Promise.all(added.map((to) => sender.send({ to, ...msg }).catch(() => undefined))).then(() => undefined));
-  }
-  return c.json(accessView(fresh));
+apiApp.post("/v1/keys", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const r = await createKey(c.env, c.get("email"), typeof body?.label === "string" ? body.label : "", { explicit: true });
+  return r.ok ? c.json({ id: r.value.id, apiKey: r.value.apiKey, prefix: r.value.prefix, label: r.value.label }, 201) : failResp(r);
+});
+
+apiApp.delete("/v1/keys/:id", async (c) => {
+  const r = await revokeKey(c.env, c.get("email"), c.req.param("id"));
+  return r.ok ? c.json({ ok: true }) : failResp(r);
 });
 
 // ------------------------------------------------------------------- data

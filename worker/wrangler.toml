@@ -11,7 +11,7 @@ preview_urls = false
 # DNS record `*` is created by scripts/setup.sh.
 
 # Non-secret config. Override locally in worker/.dev.vars (gitignored).
-# Secrets (SESSION_SECRET, EMAIL_API_KEY) are NEVER in this file: they live in
+# Secrets (SESSION_SECRET, EMAIL_API_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET) are NEVER in this file: they live in
 # the GitHub environment and are pushed with `wrangler secret`.
 [vars]
 ROOT_DOMAIN = "omee.io"
@@ -20,6 +20,9 @@ EMAIL_FROM = "omee <login@omee.io>"
 ORIGIN_PASSTHROUGH = "app"
 # Per-email storage cap for live files across all of that email's sites (5 MiB).
 ACCOUNT_QUOTA_BYTES = "5242880"
+# Per-account caps (SPEC-2 section 9.4), enforced identically by the API and the dashboard.
+MAX_SITES_PER_USER = "20"
+MAX_KEYS_PER_USER = "20"
 
 [[d1_databases]]
 binding = "DB"

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { chmod, lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -16,7 +17,7 @@ class CliError extends Error {
 
 const HOME = process.env.OMEE_HOME ?? path.join(homedir(), ".omee");
 const DEFAULT_API = "https://api.omee.io";
-const BOOLEAN_FLAGS = new Set(["notify", "help"]);
+const BOOLEAN_FLAGS = new Set(["notify", "help", "web"]);
 
 // ------------------------------------------------------------------ args
 
@@ -222,8 +223,47 @@ async function cmdPublish(a: Args): Promise<void> {
 
 // ------------------------------------------------------------- commands
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Best effort: never fails the login if there is no browser (remote boxes, containers). */
+function openBrowser(url: string): void {
+  try {
+    const [cmd, args]: [string, string[]] =
+      process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", url]] : ["xdg-open", [url]];
+    const child = spawn(cmd, args, { stdio: "ignore", detached: true });
+    child.on("error", () => undefined);
+    child.unref();
+  } catch {
+    /* no browser */
+  }
+}
+
+// `omee login --web`: a person signs in in any browser (Google or an emailed link); this process polls for the key.
+async function cmdLoginWeb(): Promise<void> {
+  const d = await call("POST", "/v1/auth/device", { auth: false });
+  console.log(`Open this page in a browser and sign in:\n  ${d.verificationUrl}`);
+  console.log(`Code: ${d.userCode} (check it matches the page)`);
+  openBrowser(d.verificationUrl);
+  let wait = Math.max(1, Number(d.interval) || 5) * 1000;
+  const deadline = Date.now() + (Number(d.expiresIn) || 600) * 1000;
+  while (Date.now() < deadline) {
+    await sleep(wait);
+    const r = await call("POST", "/v1/auth/device/poll", { json: { deviceCode: d.deviceCode }, auth: false });
+    if (r.status === "done") {
+      await saveKey(r.apiKey); // never printed
+      console.log(`logged in as ${r.email}`);
+      console.log(`email=${r.email}`);
+      return;
+    }
+    if (r.status === "expired") break;
+    if (r.status === "slow_down") wait += 5000;
+  }
+  throw new CliError("expired", "the sign-in code expired before it was completed; run `omee login --web` again");
+}
+
 async function cmdLogin(a: Args): Promise<void> {
-  const email = need(a.pos[0], "email: omee login <email>").trim().toLowerCase();
+  if (a.flags.web === true) return cmdLoginWeb();
+  const email = need(a.pos[0], "email: omee login <email>  (or: omee login --web)").trim().toLowerCase();
   let code = flag(a, "code");
   if (!code) {
     await call("POST", "/v1/auth/request-code", { json: { email }, auth: false });
@@ -260,23 +300,59 @@ async function cmdUsage(): Promise<void> {
 
 const list = (s: string | undefined) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
 
+const METHODS = ["magic", "google"];
+
 async function cmdAccess(a: Args): Promise<void> {
   const [sub, slug] = a.pos;
   need(slug, "slug: omee access get|set <slug>");
+  const summary = (r: any) => `mode=${r.mode} emails=${r.allowedEmails.length} domains=${r.allowedDomains.length} methods=${(r.methods ?? []).join(",")}`;
   if (sub === "get") {
     const r = await call("GET", `/v1/sites/${enc(slug)}/access`);
     console.log(`mode=${r.mode}`);
     console.log(`emails: ${r.allowedEmails.join(", ") || "(none)"}`);
     console.log(`domains: ${r.allowedDomains.join(", ") || "(none)"}`);
-    console.log(`mode=${r.mode} emails=${r.allowedEmails.length} domains=${r.allowedDomains.length}`);
+    console.log(`methods=${(r.methods ?? []).join(",")}`);
+    console.log(summary(r));
   } else if (sub === "set") {
-    const mode = need(flag(a, "mode"), "--mode public|restricted");
+    const methods = list(flag(a, "methods"));
+    if (methods && (!methods.length || methods.some((m) => !METHODS.includes(m)))) throw new CliError("usage", "--methods takes a comma list of: magic, google");
+    let mode = flag(a, "mode");
+    let emails = list(flag(a, "emails"));
+    let domains = list(flag(a, "domains"));
+    if (!mode) {
+      // Changing only the sign-in methods: keep mode and lists exactly as they are.
+      if (!methods) throw new CliError("usage", "missing --mode public|restricted (or --methods google,magic)");
+      const cur = await call("GET", `/v1/sites/${enc(slug)}/access`);
+      mode = cur.mode;
+      emails ??= cur.allowedEmails;
+      domains ??= cur.allowedDomains;
+    }
     const r = await call("PATCH", `/v1/sites/${enc(slug)}/access`, {
-      json: { mode, allowedEmails: list(flag(a, "emails")), allowedDomains: list(flag(a, "domains")), notify: a.flags.notify === true },
+      json: { mode, allowedEmails: emails, allowedDomains: domains, methods, notify: a.flags.notify === true },
     });
     console.log(`access updated; everyone signed in before this change must sign in again`);
-    console.log(`mode=${r.mode} emails=${r.allowedEmails.length} domains=${r.allowedDomains.length}`);
+    console.log(summary(r));
   } else throw new CliError("usage", "omee access get|set <slug>");
+}
+
+async function cmdKeys(a: Args): Promise<void> {
+  const [sub, arg] = a.pos;
+  if (sub === "list") {
+    const r = await call("GET", "/v1/keys");
+    for (const k of r.keys) console.log(`${k.id}  ${k.label || "(no label)"}  omee_${k.prefix}…  ${k.status}`);
+    console.log(`count=${r.keys.length}`);
+  } else if (sub === "create") {
+    const r = await call("POST", "/v1/keys", { json: { label: need(arg, "label: omee keys create <label>") } });
+    // The one place a key is shown: once, to stdout, never written to disk by the CLI.
+    console.log("Copy this key now. It is shown only once and cannot be recovered:");
+    console.log(`apiKey=${r.apiKey}`);
+    console.log(`id=${r.id} label=${r.label}`);
+  } else if (sub === "revoke") {
+    const id = need(arg, "id: omee keys revoke <id>");
+    await call("DELETE", `/v1/keys/${enc(id)}`);
+    console.log(`revoked ${id}`);
+    console.log(`id=${id} revoked=true`);
+  } else throw new CliError("usage", "omee keys list|create <label>|revoke <id>");
 }
 
 async function cmdData(a: Args): Promise<void> {
@@ -333,11 +409,14 @@ async function cmdRestore(a: Args): Promise<void> {
 const HELP = `omee: publish folders, control access, store page data
 
   omee login <email> [--code 123456]
+  omee login --web                      sign in through a browser (Google or email link); for remote boxes
   omee whoami
   omee publish [dir=.] [--slug s]
   omee sites
   omee access get <slug>
-  omee access set <slug> --mode public|restricted [--emails a@x.com,b@y.com] [--domains y.com] [--notify]
+  omee access set <slug> --mode public|restricted [--emails a@x.com,b@y.com] [--domains y.com] [--methods google,magic] [--notify]
+  omee access set <slug> --methods magic                  change only the sign-in methods
+  omee keys list|create <label>|revoke <id>
   omee data list <slug> <col> [--where '[["f","==",1]]'] [--limit n] [--order field:asc]
   omee data get|set|update|delete <slug> <col> <id> [--json '{...}']
   omee versions <slug>
@@ -362,6 +441,8 @@ async function main(): Promise<void> {
       return cmdUsage();
     case "access":
       return cmdAccess({ ...a, pos: a.pos });
+    case "keys":
+      return cmdKeys(a);
     case "data":
       return cmdData(a);
     case "versions":

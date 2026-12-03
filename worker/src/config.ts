@@ -42,3 +42,26 @@ export function authOrigin(env: Env): string {
 }
 
 export const nowSec = () => Math.floor(Date.now() / 1000);
+
+export function rootOrigin(env: Env): string {
+  const h = hosts(env);
+  return `${h.scheme}://${h.root}`;
+}
+
+export const googleConfigured = (env: Env): boolean => !!env.GOOGLE_CLIENT_ID && !!env.GOOGLE_CLIENT_SECRET;
+
+/** The mock identity provider exists only on localhost hosts, even if GOOGLE_MOCK is set elsewhere. */
+export const mockEnabled = (env: Env): boolean => hosts(env).local && env.GOOGLE_MOCK === "1";
+
+/** Whether a "Continue with Google" button can work at all. */
+export const googleEnabled = (env: Env): boolean => googleConfigured(env) || mockEnabled(env);
+
+const intOr = (v: string | undefined, d: number): number => {
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? n : d;
+};
+export const maxSitesPerUser = (env: Env): number => intOr(env.MAX_SITES_PER_USER, 20);
+export const maxKeysPerUser = (env: Env): number => intOr(env.MAX_KEYS_PER_USER, 20);
+
+/** The only part of ExecutionContext the shared code needs (Hono's context type differs from the global one). */
+export type WaitCtx = { waitUntil(p: Promise<unknown>): void };

@@ -20,6 +20,7 @@ a{color:inherit}
 button{font:inherit;font-size:.95rem;padding:.45rem .9rem;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
 button:hover{background:rgba(127,127,127,.18)}
 </style></head><body>
+<p class="muted" style="text-align:right;margin:0 0 1.5rem"><a href="/login">Sign in</a></p>
 <h1>Hosting for the things your agent makes.</h1>
 <p>Instant hosting for the PDFs, web pages, quizzes, apps, spec sheets, JSON and anything else you make with your agent. Ask it to publish; it hands you a link.</p>
 
@@ -61,7 +62,7 @@ const llms = (root: string, scheme: string) => `# omee
 
 > Instant hosting for what agents make: PDFs, HTML pages, quizzes, apps, spec sheets, JSON, any static files. Put them in a folder, publish it, get a URL. Optionally make it invite-only by email, and give the page a small database with live updates.
 
-Free. Sites are permanent while the account exists, up to 5 MB of files per email across all its sites ("omee usage" shows the balance). Sign-in is by emailed code (no passwords).
+Free. Sites are permanent while the account exists, up to 5 MB of files per email across all its sites ("omee usage" shows the balance). Sign-in is by emailed code or Google (no passwords). The human can also manage sites, access, data and API keys in a browser at ${scheme}://${root}.
 
 ## Install the CLI (once)
 
@@ -80,6 +81,10 @@ Can't install anything (sandboxed, read-only home)? Run it without installing, f
 
 Ask the human for the code from their email. Never print the API key; it is stored in ~/.omee/credentials.
 
+Running somewhere the human can't read your terminal? Use the browser flow instead:
+
+    omee login --web               # prints a URL and a code; the human signs in with Google or an email link, then the CLI finishes on its own
+
 ## Publish
 
     omee publish ./folder          # first time: creates a site and prints url=...
@@ -92,7 +97,14 @@ Ask the human before inviting anyone.
     omee access set <slug> --mode restricted --emails a@x.com,b@y.com
     omee access set <slug> --mode restricted --emails a@x.com --notify   # also emails an invite
 
-Visitors enter their email at the gate and get a sign-in link. Removing an email signs them out immediately.
+Visitors sign in at the gate with Google or an emailed link (both on by default); an invited person only needs a Google account whose email is on the list. Removing an email signs them out immediately.
+
+    omee access set <slug> --methods magic     # turn Google off (or --methods google; at least one stays on)
+    omee access get <slug>                     # mode, emails, domains, methods
+
+API keys (the human can also manage these at ${scheme}://${root}/keys):
+
+    omee keys list | omee keys create <label> | omee keys revoke <id>   # create prints the key once; never log it
 
 ## Data for the page
 

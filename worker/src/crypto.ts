@@ -88,3 +88,24 @@ export function sixDigitCode(): string {
   const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
   return String(n).padStart(6, "0");
 }
+
+/** base64url(HMAC-SHA256(secret, data)). Used for CSRF form tokens. */
+export async function hmacB64u(secret: string, data: string): Promise<string> {
+  return b64uEncode(new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), enc.encode(data))));
+}
+
+/** PKCE S256 challenge for a code verifier. */
+export async function pkceChallenge(verifier: string): Promise<string> {
+  return b64uEncode(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(verifier))));
+}
+
+const USER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I
+/** 8 characters from an unambiguous alphabet, stored without the dash (shown as ABCD-EFGH). */
+export function userCode(): string {
+  const r = crypto.getRandomValues(new Uint8Array(8));
+  let s = "";
+  for (const b of r) s += USER_CODE_ALPHABET[b % USER_CODE_ALPHABET.length];
+  return s;
+}
+export const normalizeUserCode = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+export const showUserCode = (c: string): string => `${c.slice(0, 4)}-${c.slice(4)}`;

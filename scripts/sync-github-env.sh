@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # Pushes deployment credentials and config into a GitHub *environment*, so nothing lives in the repo.
-#   secrets:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SESSION_SECRET (generated once), EMAIL_API_KEY (if set)
+#   secrets:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SESSION_SECRET (generated once), EMAIL_API_KEY (if set),
+#              GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (if both set)
 #   variables: D1_DATABASE_ID, ADMIN_EMAIL (if set)
-# Values are read from the environment or the gitignored ./.dev.vars and are never printed.
+# Values are read from the environment or the gitignored ./.dev.vars and worker/.dev.vars (root wins) and are never printed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="${GH_REPO:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}"
 ENVIRONMENT="${GH_ENVIRONMENT:-Production}"
-if [ -f .dev.vars ]; then set -a; . ./.dev.vars; set +a; fi
+# worker/.dev.vars first so the root file wins on conflict. Neither file is ever echoed.
+for f in worker/.dev.vars .dev.vars; do
+  if [ -f "$f" ]; then set -a; . "./$f"; set +a; fi
+done
 : "${CLOUDFLARE_API_TOKEN:?missing}"; : "${CLOUDFLARE_ACCOUNT_ID:?missing}"
 
 gh api -X PUT "repos/$REPO/environments/$ENVIRONMENT" >/dev/null
@@ -23,6 +27,10 @@ else
   put_secret SESSION_SECRET "$(openssl rand -base64 32)"
 fi
 if [ -n "${EMAIL_API_KEY:-}" ]; then put_secret EMAIL_API_KEY "$EMAIL_API_KEY"; fi
+if [ -n "${GOOGLE_CLIENT_ID:-}" ] && [ -n "${GOOGLE_CLIENT_SECRET:-}" ]; then
+  put_secret GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"
+  put_secret GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"
+fi
 
 if [ -n "${ADMIN_EMAIL:-}" ]; then
   gh variable set ADMIN_EMAIL --env "$ENVIRONMENT" --repo "$REPO" --body "$ADMIN_EMAIL" >/dev/null && echo "variable ADMIN_EMAIL -> $ENVIRONMENT"

@@ -2,7 +2,8 @@ import { authOrigin, hosts, nowSec, siteHost } from "./config";
 import { signToken, verifyToken } from "./crypto";
 import { appDb, errorResponse, handleData, jsonResponse } from "./data-routes";
 import { fail } from "./result";
-import { getSite, isAllowed, policyOf, principalFor, sessionCookie, type Site } from "./site";
+import { useJti } from "./account";
+import { canAccess, getSite, isMethod, policyOf, principalFor, sessionCookie, type Site } from "./site";
 import type { Principal } from "./rules";
 import type { Env } from "./types";
 
@@ -46,7 +47,7 @@ async function handleOmee(req: Request, env: Env, site: Site, principal: Princip
 
   const parts = url.pathname.split("/").slice(2); // after "/.omee"
   if (parts[0] === "me" && parts.length === 1 && req.method === "GET") {
-    return jsonResponse({ email: principal.email, level: principal.level });
+    return jsonResponse({ email: principal.email, level: principal.level, method: principal.method ?? null });
   }
   if (parts[0] === "ws" && parts.length === 1) {
     if (!isWs) return new Response("expected websocket", { status: 426 });
@@ -75,26 +76,23 @@ async function handleSession(req: Request, env: Env, site: Site, url: URL): Prom
   const bad = () => new Response("This sign-in link is invalid or has expired.", { status: 400, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   const token = url.searchParams.get("t");
   if (!token) return bad();
-  const p = await verifyToken<{ typ: string; slug: string; host: string; email: string; pv: number; jti: string; exp: number; p?: string }>(env.SESSION_SECRET, token);
+  const p = await verifyToken<{ typ: string; slug: string; host: string; email: string; m?: string; pv: number; jti: string; exp: number; p?: string }>(env.SESSION_SECRET, token);
   if (!p || p.typ !== "handoff") return bad();
   if (p.slug !== site.slug || p.host !== url.host) return bad();
   if (typeof p.exp !== "number" || p.exp <= nowSec()) return bad();
-  if (p.pv !== site.policy_version || typeof p.email !== "string" || !isAllowed(site, p.email)) return bad();
+  if (!isMethod(p.m)) return bad();
+  if (p.pv !== site.policy_version || typeof p.email !== "string" || !canAccess(site, p.email, p.m)) return bad();
   if (typeof p.jti !== "string" || p.jti.length < 8) return bad();
 
   // One-time use.
-  try {
-    await env.DB.prepare("INSERT INTO handoff_used (jti, expires_at) VALUES (?, ?)").bind(p.jti, p.exp).run();
-  } catch {
-    return bad();
-  }
-  await env.DB.prepare("DELETE FROM handoff_used WHERE expires_at < ?").bind(nowSec()).run();
+  if (!(await useJti(env, p.jti, p.exp))) return bad();
 
   const now = nowSec();
   const session = await signToken(env.SESSION_SECRET, {
     typ: "session",
     slug: site.slug,
     email: p.email,
+    m: p.m,
     pv: site.policy_version,
     iat: now,
     exp: now + SESSION_TTL,

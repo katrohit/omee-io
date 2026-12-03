@@ -1,125 +1,114 @@
 import { Hono } from "hono";
-import { hosts, nowSec } from "./config";
-import { randomToken, sha256Hex, signToken } from "./crypto";
+import { accountHandoffUrl, ensureUser, siteHandoffUrl } from "./account";
+import { googleEnabled, hosts, nowSec } from "./config";
+import { normalizeUserCode, randomToken, sha256Hex, showUserCode } from "./crypto";
 import { escapeHtml, isConsole, linkEmail, pickSender } from "./email";
+import { registerOAuth } from "./oauth";
 import { clientIp, hit } from "./ratelimit";
-import { getSite, isAllowed, type Site } from "./site";
+import { resolveAccountReturn, resolveReturn } from "./redirects";
+import { EMAIL_RE } from "./services";
+import { canAccess, getSite } from "./site";
 import type { Env } from "./types";
+import { checkEmailPage, errorPage, notFoundPage, page, readBody, signinOptions } from "./ui";
+
+export { resolveReturn, resolveAccountReturn } from "./redirects";
 
 const LINK_TTL_SEC = 15 * 60;
-const HANDOFF_TTL_SEC = 60;
-
-/**
- * The ONLY place a post-login redirect target is decided.
- * Accepts only https (http for localhost) URLs whose host is exactly `{slug}.{ROOT_DOMAIN}`
- * (or one of the site's extra_hosts). Everything else falls back to the site root.
- */
-export function resolveReturn(env: Env, slug: string, requested: string | null | undefined, extraHosts: string[] = []): string {
-  const h = hosts(env);
-  const fallback = `${h.scheme}://${slug}.${h.root}/`;
-  if (!requested || typeof requested !== "string") return fallback;
-  if (requested.includes("\\") || /[\u0000-\u001f]/.test(requested)) return fallback;
-  // Reject mixed-case authorities outright instead of relying on the URL parser to lowercase them.
-  const authority = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/([^/?#]*)/.exec(requested)?.[1];
-  if (authority === undefined || authority !== authority.toLowerCase()) return fallback;
-  let u: URL;
-  try {
-    u = new URL(requested);
-  } catch {
-    return fallback;
-  }
-  if (u.username || u.password) return fallback;
-  if (u.protocol !== `${h.scheme}:`) return fallback;
-  if (u.host !== `${slug}.${h.root}` && !extraHosts.includes(u.host)) return fallback;
-  u.hash = "";
-  return u.toString();
-}
-
-const SECURITY_HEADERS = {
-  "content-type": "text/html; charset=utf-8",
-  "cache-control": "no-store",
-  "referrer-policy": "no-referrer",
-  "x-content-type-options": "nosniff",
-};
-
-function page(title: string, body: string, status = 200, formAction = true): Response {
-  // form-action 'self' would also block the post-verify redirect to the site host, so the verify page omits it.
-  const csp = `default-src 'none'; style-src 'unsafe-inline'; ${formAction ? "form-action 'self'; " : ""}frame-ancestors 'none'; base-uri 'none'`;
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:26rem;margin:15vh auto;padding:0 1rem;color:#111}input,button{font:inherit;padding:.6rem .8rem;width:100%;box-sizing:border-box;margin:.35rem 0}button{background:#111;color:#fff;border:0;border-radius:6px;cursor:pointer}input{border:1px solid #bbb;border-radius:6px}small{color:#666}</style></head><body>${body}</body></html>`;
-  return new Response(html, { status, headers: { ...SECURITY_HEADERS, "content-security-policy": csp } });
-}
-
-const notFound = () => page("Page not found", "<h1>Page not found</h1>", 404);
-const checkEmail = () => page("Check your email", "<h1>Check your email</h1><p>If that address can open this page, a sign-in link is on its way. It expires in 15 minutes.</p>");
 
 export const authApp = new Hono<{ Bindings: Env }>();
 
-authApp.get("/access", async (c) => {
-  const slug = c.req.query("slug") ?? "";
-  const site = await getSite(c.env, slug);
-  if (!site) return notFound();
-  const ret = resolveReturn(c.env, slug, c.req.query("return"), site.extra_hosts);
-  return page(
-    `Sign in to ${slug}`,
-    `<h1>Sign in to ${escapeHtml(slug)}</h1><p>Enter your email and we will send you a sign-in link.</p>
-<form method="post" action="/access"><input type="hidden" name="slug" value="${escapeHtml(slug)}"><input type="hidden" name="return" value="${escapeHtml(ret)}">
-<input type="email" name="email" placeholder="you@example.com" autocomplete="email" required autofocus><button type="submit">Email me a link</button></form>`,
-  );
-});
+// ------------------------------------------------------------ magic links
 
-async function readBody(c: { req: { header(n: string): string | undefined; raw: Request } }): Promise<Record<string, string>> {
-  const ct = c.req.header("content-type") ?? "";
-  try {
-    if (ct.includes("application/json")) {
-      const j = (await c.req.raw.json()) as Record<string, unknown>;
-      return Object.fromEntries(Object.entries(j).filter(([, v]) => typeof v === "string")) as Record<string, string>;
-    }
-    const f = await c.req.raw.formData();
-    const out: Record<string, string> = {};
-    for (const [k, v] of f.entries()) if (typeof v === "string") out[k] = v;
-    return out;
-  } catch {
-    return {};
-  }
+interface LinkSpec {
+  purpose: "site" | "account" | "cli";
+  email: string;
+  /** purpose site: the slug. purpose cli (device flow): the device code hash. */
+  slug?: string;
+  returnUrl?: string;
+  nextPath?: string;
+  label: string;
 }
 
-authApp.post("/access", async (c) => {
-  const env = c.env;
-  const h = hosts(env);
-  const body = await readBody(c);
-  const slug = body.slug ?? "";
-  const email = (body.email ?? "").trim().toLowerCase();
-  const wantsJson = (c.req.header("accept") ?? "").includes("application/json");
-  const devJson = wantsJson && h.local; // tests only; never in production
-
-  // Count first, whether or not anything is sent, so the limit itself leaks nothing.
+/** Magic-link and login limits, counted whether or not anything is sent so the limit leaks nothing. */
+export async function linkLimitsOk(env: Env, req: Request, email: string): Promise<boolean> {
   const okEmail = await hit(env.DB, `ml:email:${email}`, 5, 3600);
-  const okIp = await hit(env.DB, `ml:ip:${clientIp(c.req.raw)}`, 20, 3600);
+  const okIp = await hit(env.DB, `ml:ip:${clientIp(req)}`, 20, 3600);
+  return okEmail && okIp && !!email && email.length <= 254;
+}
 
-  const work = async (): Promise<string | null> => {
-    if (!okEmail || !okIp || !email || email.length > 254) return null;
-    const site = await getSite(env, slug);
-    if (!site || !isAllowed(site, email)) return null;
-    const token = randomToken(32);
-    const ret = resolveReturn(env, slug, body.return, site.extra_hosts);
-    await env.DB
-      .prepare("INSERT INTO magic_links (token_hash, email, purpose, slug, return_url, expires_at) VALUES (?, ?, 'site', ?, ?, ?)")
-      .bind(await sha256Hex(token), email, slug, ret, nowSec() + LINK_TTL_SEC)
-      .run();
-    const link = `${h.scheme}://${h.auth}/verify?token=${token}`;
-    await pickSender(env).send({ to: email, ...linkEmail({ slug, link, minutes: 15 }) });
-    return link;
-  };
+/** Stores the hashed token and emails the link. Returns the link (callers show it only in local dev). */
+export async function issueLink(env: Env, spec: LinkSpec): Promise<string> {
+  const token = randomToken(32);
+  await env.DB
+    .prepare("INSERT INTO magic_links (token_hash, email, purpose, slug, return_url, next_path, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(await sha256Hex(token), spec.email, spec.purpose, spec.slug ?? null, spec.returnUrl ?? null, spec.nextPath ?? null, nowSec() + LINK_TTL_SEC)
+    .run();
+  const h = hosts(env);
+  const link = `${h.scheme}://${h.auth}/verify?token=${token}`;
+  await pickSender(env).send({ to: spec.email, ...linkEmail({ label: spec.label, link, minutes: 15 }) });
+  return link;
+}
 
-  if (devJson && isConsole(env)) {
+/**
+ * Runs `work` so that allowed and denied emails behave identically: in production after the response
+ * (same timing), in local dev inline so tests can read the link.
+ */
+export async function respondWithLink(
+  c: { env: Env; req: { raw: Request; header(n: string): string | undefined }; json(b: unknown): Response; executionCtx: { waitUntil(p: Promise<unknown>): void } },
+  work: () => Promise<string | null>,
+): Promise<Response> {
+  const wantsJson = (c.req.header("accept") ?? "").includes("application/json");
+  if (wantsJson && hosts(c.env).local && isConsole(c.env)) {
     const link = await work();
     return c.json(link ? { ok: true, link } : { ok: true });
   }
-  // Production: do everything after responding, so timing is identical for allowed and denied emails.
   c.executionCtx.waitUntil(work().catch(() => null));
-  return wantsJson ? c.json({ ok: true }) : checkEmail();
+  return wantsJson ? c.json({ ok: true }) : checkEmailPage();
+}
+
+// ------------------------------------------------------------------ gate
+
+authApp.get("/access", async (c) => {
+  const env = c.env;
+  const slug = c.req.query("slug") ?? "";
+  const site = await getSite(env, slug);
+  if (!site) return notFoundPage();
+  const ret = resolveReturn(env, slug, c.req.query("return"), site.extra_hosts);
+  const google = googleEnabled(env) && site.auth_methods.includes("google");
+  const magic = site.auth_methods.includes("magic");
+  const options = signinOptions({
+    googleHref: google ? `/oauth/google/start?purpose=site&slug=${encodeURIComponent(slug)}&return=${encodeURIComponent(ret)}` : null,
+    form: magic ? { action: "/access", hidden: { slug, return: ret } } : null,
+  });
+  return page(
+    `Sign in to ${slug}`,
+    `<h1>Sign in to ${escapeHtml(slug)}</h1>${options || "<p>Sign-in is not available for this page right now.</p>"}`,
+  );
 });
+
+authApp.post("/access", async (c) => {
+  const env = c.env;
+  const body = await readBody(c);
+  const slug = body.slug ?? "";
+  const email = (body.email ?? "").trim().toLowerCase();
+  const limitsOk = await linkLimitsOk(env, c.req.raw, email);
+
+  return respondWithLink(c, async () => {
+    if (!limitsOk) return null;
+    const site = await getSite(env, slug);
+    // canAccess also enforces the site's allowed methods (the owner always passes).
+    if (!site || !canAccess(site, email, "magic")) return null;
+    return issueLink(env, {
+      purpose: "site",
+      email,
+      slug,
+      returnUrl: resolveReturn(env, slug, body.return, site.extra_hosts),
+      label: slug,
+    });
+  });
+});
+
+// ------------------------------------------------------------ verify page
 
 // GET never consumes the token (mail scanners prefetch links); the button POSTs it.
 authApp.get("/verify", (c) => {
@@ -140,36 +129,80 @@ authApp.post("/verify", async (c) => {
   const hash = await sha256Hex(token);
   const now = nowSec();
 
-  // Atomic single-use consume.
+  // Atomic single-use consume. 6-digit CLI codes (purpose 'cli' with no device) never use this page.
   const res = await env.DB
-    .prepare("UPDATE magic_links SET used_at = ? WHERE token_hash = ? AND purpose = 'site' AND used_at IS NULL AND expires_at > ?")
+    .prepare(
+      "UPDATE magic_links SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? AND (purpose IN ('site','account') OR (purpose = 'cli' AND slug IS NOT NULL))",
+    )
     .bind(now, hash, now)
     .run();
   if (res.meta.changes !== 1) return bad();
 
   const link = await env.DB
-    .prepare("SELECT email, slug, return_url FROM magic_links WHERE token_hash = ?")
+    .prepare("SELECT email, purpose, slug, return_url, next_path FROM magic_links WHERE token_hash = ?")
     .bind(hash)
-    .first<{ email: string; slug: string; return_url: string }>();
+    .first<{ email: string; purpose: "site" | "account" | "cli"; slug: string | null; return_url: string | null; next_path: string | null }>();
   if (!link) return bad();
-  const site: Site | null = await getSite(env, link.slug);
-  // Policy may have changed since the link was sent.
-  if (!site || !isAllowed(site, link.email)) return bad();
+  const redirect = (to: string) => new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
 
-  const dest = new URL(resolveReturn(env, site.slug, link.return_url, site.extra_hosts));
-  const handoff = await signToken(env.SESSION_SECRET, {
-    typ: "handoff",
-    slug: site.slug,
-    host: dest.host,
-    email: link.email,
-    pv: site.policy_version,
-    jti: randomToken(16),
-    exp: now + HANDOFF_TTL_SEC,
-    p: dest.pathname + dest.search,
-  });
-  const target = new URL("/.omee/session", dest);
-  target.searchParams.set("t", handoff);
-  return new Response(null, { status: 302, headers: { location: target.toString(), "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+  if (link.purpose === "site") {
+    const site = link.slug ? await getSite(env, link.slug) : null;
+    // Policy may have changed since the link was sent.
+    if (!site || !canAccess(site, link.email, "magic")) return bad();
+    return redirect(await siteHandoffUrl(env, site, link.email, "magic", link.return_url));
+  }
+  if (link.purpose === "account") {
+    await ensureUser(env, c.executionCtx, link.email);
+    return redirect(await accountHandoffUrl(env, link.email, "magic", link.next_path));
+  }
+  // cli (device flow): the link carries the device code hash in `slug`.
+  const set = await env.DB
+    .prepare("UPDATE cli_devices SET email = ? WHERE device_code_hash = ? AND email IS NULL AND consumed_at IS NULL AND expires_at > ?")
+    .bind(link.email, link.slug, now)
+    .run();
+  if (set.meta.changes !== 1) return bad();
+  return page("Signed in", "<h1>You can return to your terminal.</h1><p>The command line will finish signing in on its own.</p>", 200, false);
 });
 
-authApp.all("*", () => notFound());
+// ----------------------------------------------------------- CLI device page
+
+async function deviceByUserCode(env: Env, raw: string): Promise<{ device_code_hash: string; user_code: string } | null> {
+  const code = normalizeUserCode(raw);
+  if (code.length !== 8) return null;
+  return env.DB
+    .prepare("SELECT device_code_hash, user_code FROM cli_devices WHERE user_code = ? AND expires_at > ? AND consumed_at IS NULL AND email IS NULL")
+    .bind(code, nowSec())
+    .first<{ device_code_hash: string; user_code: string }>();
+}
+
+authApp.get("/device", async (c) => {
+  const env = c.env;
+  const dev = await deviceByUserCode(env, c.req.query("code") ?? "");
+  if (!dev) return errorPage("This code is not valid or has expired");
+  const shown = showUserCode(dev.user_code);
+  const options = signinOptions({
+    googleHref: googleEnabled(env) ? `/oauth/google/start?purpose=cli&device=${encodeURIComponent(shown)}` : null,
+    form: { action: "/device", hidden: { code: shown } },
+  });
+  return page(
+    "Sign in to the omee command line",
+    `<h1>Sign in to omee</h1><p>Make sure this code matches the one in your terminal:</p><div class="code">${escapeHtml(shown)}</div>${options}`,
+  );
+});
+
+authApp.post("/device", async (c) => {
+  const env = c.env;
+  const body = await readBody(c);
+  const email = (body.email ?? "").trim().toLowerCase();
+  const limitsOk = await linkLimitsOk(env, c.req.raw, email);
+  return respondWithLink(c, async () => {
+    if (!limitsOk || !EMAIL_RE.test(email)) return null;
+    const dev = await deviceByUserCode(env, body.code ?? "");
+    if (!dev) return null;
+    return issueLink(env, { purpose: "cli", email, slug: dev.device_code_hash, label: "omee" });
+  });
+});
+
+registerOAuth(authApp);
+
+authApp.all("*", () => notFoundPage());

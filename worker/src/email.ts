@@ -51,12 +51,13 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-export function linkEmail(opts: { slug: string; link: string; minutes: number }): Omit<Message, "to"> {
-  const { slug, link, minutes } = opts;
+export function linkEmail(opts: { slug?: string; label?: string; link: string; minutes: number }): Omit<Message, "to"> {
+  const { link, minutes } = opts;
+  const label = opts.label ?? opts.slug ?? "omee";
   return {
-    subject: `Sign in to ${slug}`,
-    text: `Sign in to ${slug}:\n\n${link}\n\nThis link expires in ${minutes} minutes. Ignore this email if you did not ask for it.`,
-    html: `<p>Sign in to <b>${escapeHtml(slug)}</b>:</p><p><a href="${escapeHtml(link)}">Continue</a></p><p>This link expires in ${minutes} minutes. Ignore this email if you did not ask for it.</p>`,
+    subject: `Sign in to ${label}`,
+    text: `Sign in to ${label}:\n\n${link}\n\nThis link expires in ${minutes} minutes. Ignore this email if you did not ask for it.`,
+    html: `<p>Sign in to <b>${escapeHtml(label)}</b>:</p><p><a href="${escapeHtml(link)}">Continue</a></p><p>This link expires in ${minutes} minutes. Ignore this email if you did not ask for it.</p>`,
   };
 }
 
