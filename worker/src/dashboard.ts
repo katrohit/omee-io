@@ -44,6 +44,8 @@ interface Ctx {
   ctx: { waitUntil(p: Promise<unknown>): void };
   url: URL;
   session: AccountSession | null;
+  /** Slug of the site being viewed, for the sidebar highlight. */
+  cur?: string;
 }
 
 // ---------------------------------------------------------------- responses
@@ -70,12 +72,38 @@ const whenMs = (ms: number): string => when(Math.floor(ms / 1000));
 
 type Nav = "sites" | "keys" | null;
 
+const SIDE_SITES = 25;
+const SIDE_KEYS = 8;
+
+/** The left rail: collapsible Sites and API keys groups (native <details>, so they work without script). */
+async function sidebar(c: Ctx, nav: Nav): Promise<string> {
+  const s = c.session!;
+  const [sites, keys] = await Promise.all([
+    c.env.DB.prepare("SELECT slug, mode FROM sites WHERE owner_email = ? ORDER BY created_at DESC, slug").bind(s.email).all<{ slug: string; mode: string }>(),
+    listKeys(c.env, s.email),
+  ]);
+  const active = keys.filter((k) => k.status === "active");
+  const siteItems = sites.results
+    .slice(0, SIDE_SITES)
+    .map((x) => `<li><a href="/sites/${encodeURIComponent(x.slug)}"${x.slug === c.cur ? ' aria-current="page"' : ""}><span class="dot${x.mode === "restricted" ? " lock" : ""}" title="${esc(x.mode)}"></span><span class="n">${esc(x.slug)}</span></a></li>`)
+    .join("");
+  const siteMore = sites.results.length > SIDE_SITES ? `<a class="more" href="/sites">All ${sites.results.length} sites</a>` : "";
+  const keyItems = active
+    .slice(0, SIDE_KEYS)
+    .map((k) => `<li><a href="/keys"><span class="n">${esc(k.label)}</span></a></li>`)
+    .join("");
+  const sitesOpen = nav === "sites" || nav === null;
+  return `<aside class="side" id="sidebar" aria-label="Dashboard"><a class="brand" href="/sites"><span class="logo" aria-hidden="true">o</span>omee</a><nav aria-label="Main">
+<details data-k="sites"${sitesOpen ? " open" : ""}><summary${nav === "sites" && !c.cur ? ' class="on"' : ""}><a href="/sites">Sites</a><span class="count">${sites.results.length}</span></summary><ul>${siteItems || '<li><span class="mut n">No sites yet</span></li>'}</ul>${siteMore}</details>
+<details data-k="keys"${nav === "keys" ? " open" : ""}><summary${nav === "keys" ? ' class="on"' : ""}><a href="/keys"${nav === "keys" ? ' aria-current="page"' : ""}>API keys</a><span class="count">${active.length}</span></summary><ul>${keyItems || '<li><span class="mut n">No active keys</span></li>'}</ul><a class="more" href="/keys">Manage keys</a></details>
+</nav><div class="me"><span>${esc(s.email)}</span>${await form(c, "/logout", '<button class="alt sm" type="submit">Sign out</button>', "inline")}</div></aside>`;
+}
+
 async function layout(c: Ctx, title: string, body: string, nav: Nav = null): Promise<string> {
-  const s = c.session;
-  const top = s
-    ? `<header class="top"><a class="brand" href="/sites">omee</a><nav><a href="/sites"${nav === "sites" ? ' aria-current="page"' : ""}>Sites</a><a href="/keys"${nav === "keys" ? ' aria-current="page"' : ""}>API keys</a></nav><span class="mut">${esc(s.email)}</span>${await form(c, "/logout", '<button class="alt sm" type="submit">Sign out</button>', "inline")}</header>`
-    : `<header class="top"><a class="brand" href="/">omee</a></header>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · omee</title><link rel="stylesheet" href="/assets/app.css"></head><body>${top}<main>${body}</main><script src="/assets/app.js"></script></body></html>`;
+  const head = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · omee</title><link rel="stylesheet" href="/assets/app.css"></head>`;
+  const brand = (href: string): string => `<a class="brand" href="${href}"><span class="logo" aria-hidden="true">o</span>omee</a>`;
+  if (!c.session) return `${head}<body><header class="bar">${brand("/")}</header><main>${body}</main><script src="/assets/app.js"></script></body></html>`;
+  return `${head}<body><input type="checkbox" id="nav-toggle" class="nav-toggle sr" aria-label="Show menu"><div class="shell">${await sidebar(c, nav)}<label class="scrim" for="nav-toggle"></label><div class="content"><header class="bar"><label class="burger" for="nav-toggle" aria-hidden="true">&#9776;</label>${brand("/sites")}</header><main>${body}</main></div></div><script src="/assets/app.js"></script></body></html>`;
 }
 
 /** A POST form with the CSRF token for `path` (the decoded logical path the form posts to). */
@@ -133,7 +161,11 @@ async function guardedForm(c: Ctx, path: string): Promise<Form | null> {
 /** Load the site and require the signed-in account to own it. Unknown and not-yours both give null. */
 async function owned(c: Ctx, slug: string): Promise<Site | null> {
   const site = await getSite(c.env, slug);
-  return site && c.session && site.owner_email === c.session.email ? site : null;
+  if (site && c.session && site.owner_email === c.session.email) {
+    c.cur = site.slug;
+    return site;
+  }
+  return null;
 }
 
 const ownerCx = (site: Site): CallCtx => ({ principal: { email: site.owner_email, level: "owner", admin: true }, policy: policyOf(site), actor: "dashboard:owner" });
@@ -147,8 +179,11 @@ const TABS: [string, string][] = [
 ];
 
 function tabs(slug: string, active: string): string {
-  return `<h1>${esc(slug)}</h1><nav class="tabs" aria-label="Site sections">${TABS.map(([p, label]) => `<a href="/sites/${encodeURIComponent(slug)}${p ? `/${p}` : ""}"${p === active ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}</nav>`;
+  const base = `/sites/${encodeURIComponent(slug)}`;
+  return `<p class="crumb"><a href="/sites">Sites</a> / ${esc(slug)}</p><div class="head"><h1>${esc(slug)}</h1><div class="row"><a class="btn alt sm" href="${base}/open">Open as owner</a></div></div><nav class="tabs" aria-label="Site sections">${TABS.map(([p, label]) => `<a href="${base}${p ? `/${p}` : ""}"${p === active ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}</nav>`;
 }
+
+const copyRow = (value: string, inner?: string): string => `<div class="copyrow">${inner ?? `<code>${esc(value)}</code>`}<button class="alt sm" type="button" data-copy="${esc(value)}">Copy</button></div>`;
 
 const sitePath = (slug: string, rest = ""): string => `/sites/${slug}${rest}`;
 
@@ -313,20 +348,26 @@ async function sitesList(c: Ctx): Promise<SiteRow[]> {
 
 async function sitesPage(c: Ctx, message: string | null = null, status = 200, slugValue = ""): Promise<Response> {
   const rows = await sitesList(c);
-  const table = rows.length
-    ? `<div class="scroll"><table><thead><tr><th>Site</th><th>Mode</th><th>Allowed</th><th>Published</th><th>Docs</th><th></th></tr></thead><tbody>${rows
-        .map(
-          ({ site, published, docs }) =>
-            `<tr><td><a href="${esc(siteUrl(c.env, site.slug))}">${esc(site.slug)}</a></td><td>${esc(site.mode)}</td><td>${site.allowed_emails.length}${site.allowed_domains.length ? ` + ${site.allowed_domains.length} domain${site.allowed_domains.length === 1 ? "" : "s"}` : ""}</td><td>${esc(when(published))}</td><td>${docs}</td><td class="row"><a class="btn alt sm" href="${esc(sitePath(encodeURIComponent(site.slug), "/open"))}">Open</a><a class="btn sm" href="${esc(sitePath(encodeURIComponent(site.slug)))}">Manage</a></td></tr>`,
-        )
-        .join("")}</tbody></table></div>`
-    : `<div class="msg"><b>No sites yet.</b> Ask your agent to publish something, or run <code>omee publish ./folder</code> in a terminal. You can also create an empty site below.</div>`;
+  const cards = rows.length
+    ? `<div class="cards">${rows
+        .map(({ site, published, docs }) => {
+          const allowed = site.allowed_emails.length + site.allowed_domains.length;
+          const restricted = site.mode === "restricted";
+          return `<a class="card site" href="${esc(sitePath(encodeURIComponent(site.slug)))}"><div class="t"><span>${esc(site.slug)}</span><span class="pill${restricted ? "" : " ok"}">${restricted ? "Restricted" : "Public"}</span></div><div class="m">${site.current_version ? `Published ${esc(when(published))}` : "Nothing published yet"}</div><div class="m">${docs} doc${docs === 1 ? "" : "s"}${restricted ? ` · ${allowed} allowed` : ""}</div></a>`;
+        })
+        .join("")}</div>`
+    : `<div class="empty"><b>No sites yet</b>Ask your agent to publish something, or run <code>omee publish ./folder</code> in a terminal. You can also create an empty site below.</div>`;
+  const totalDocs = rows.reduce((a, r) => a + r.docs, 0);
+  const live = rows.filter((r) => r.site.current_version).length;
+  const stats = rows.length
+    ? `<div class="stats"><div class="stat"><div class="k">Sites</div><div class="v">${rows.length}</div></div><div class="stat"><div class="k">Published</div><div class="v">${live}</div></div><div class="stat"><div class="k">Documents</div><div class="v">${totalDocs}</div></div></div>`
+    : "";
   const create = await form(
     c,
     "/sites",
-    `<label for="slug">Name (optional)</label><input id="slug" type="text" name="slug" value="${esc(slugValue)}" placeholder="my-site" pattern="[a-z][a-z0-9-]{2,40}" autocomplete="off"><p class="mut">Lowercase letters, digits and dashes. Leave empty for a generated name.</p><button type="submit">New site</button>`,
+    `<label for="slug">Name (optional)</label><input id="slug" type="text" name="slug" value="${esc(slugValue)}" placeholder="my-site" pattern="[a-z][a-z0-9-]{2,40}" autocomplete="off"><p class="mut">Lowercase letters, digits and dashes. Leave empty for a generated name.</p><button class="brand" type="submit">Create site</button>`,
   );
-  return page(c, "Sites", `<h1>Sites</h1>${msg(message)}${table}<h2>New site</h2>${create}`, status, "sites");
+  return page(c, "Sites", `<div class="head"><h1>Sites</h1></div>${msg(message)}${stats}${cards}<div class="card" id="new"><h2>New site</h2>${create}</div>`, status, "sites");
 }
 
 const sitesGet = (c: Ctx): Promise<Response> => sitesPage(c);
@@ -352,7 +393,9 @@ async function overview(c: Ctx, site: Site): Promise<Response> {
     files = 0;
   }
   const url = siteUrl(c.env, site.slug);
-  const body = `${tabs(site.slug, "")}<div class="grid"><p>URL: <a href="${esc(url)}">${esc(url)}</a></p><p>Mode: <b>${esc(site.mode)}</b></p><p>Current version: ${site.current_version ? `<code>${esc(site.current_version)}</code> (${esc(when(v?.created_at))}, ${files} file${files === 1 ? "" : "s"})` : '<span class="mut">nothing published yet</span>'}</p><p>Publish an update from a terminal:</p><pre>omee publish --slug ${esc(site.slug)}</pre><p><a class="btn alt sm" href="${esc(sitePath(encodeURIComponent(site.slug), "/open"))}">Open as owner</a></p></div>`;
+  const restricted = site.mode === "restricted";
+  const stats = `<div class="stats"><div class="stat"><div class="k">Access</div><div class="v sm"><span class="pill${restricted ? "" : " ok"}">${restricted ? "Restricted" : "Public"}</span></div></div><div class="stat"><div class="k">Last published</div><div class="v sm">${site.current_version ? esc(when(v?.created_at)) : "never"}</div></div><div class="stat"><div class="k">Files</div><div class="v">${files}</div></div></div>`;
+  const body = `${tabs(site.slug, "")}${stats}<div class="card"><h2>Site address</h2>${copyRow(url, `<a href="${esc(url)}">${esc(url)}</a>`)}${site.current_version ? `<p class="mut">Current version <code>${esc(site.current_version)}</code></p>` : '<p class="mut">Nothing published yet.</p>'}</div><div class="card"><h2>Publish an update</h2><p class="mut">From a terminal, or ask your agent:</p>${copyRow(`omee publish --slug ${site.slug}`)}</div>`;
   return page(c, site.slug, body, 200, "sites");
 }
 
@@ -372,7 +415,7 @@ async function accessPage(c: Ctx, site: Site, message: string | null = null, kin
 <label class="chk"><input type="checkbox" name="notify" value="1">Send invite emails to newly added addresses</label>
 <p class="mut">Saving signs everyone out of this site; they sign in again.</p><button type="submit">Save access</button>`,
   );
-  return page(c, `${site.slug} access`, `${tabs(site.slug, "access")}${msg(message, kind)}${f}`, status, "sites");
+  return page(c, `${site.slug} access`, `${tabs(site.slug, "access")}${msg(message, kind)}<div class="card">${f}</div>`, status, "sites");
 }
 
 const accessGet = (c: Ctx, site: Site): Promise<Response> => accessPage(c, site, c.url.searchParams.has("saved") ? "Access saved." : null, "ok");
@@ -404,13 +447,13 @@ async function versionsGet(c: Ctx, site: Site): Promise<Response> {
     }
   };
   const table = rows.results.length
-    ? `<div class="scroll"><table><thead><tr><th>Created</th><th>Files</th><th>Version</th><th></th></tr></thead><tbody>${rows.results
+    ? `<div class="scroll"><table class="stack"><thead><tr><th>Created</th><th>Files</th><th>Version</th><th></th></tr></thead><tbody>${rows.results
         .map((v) => {
           const live = v.id === site.current_version;
-          return `<tr><td>${esc(when(v.created_at))}</td><td>${count(v.manifest)}</td><td><code>${esc(v.id)}</code></td><td>${live ? '<span class="pill">live</span>' : `<a class="btn alt sm" href="${esc(sitePath(encodeURIComponent(site.slug), `/versions/${encodeURIComponent(v.id)}/restore`))}">Restore</a>`}</td></tr>`;
+          return `<tr><td data-label="Created">${esc(when(v.created_at))}</td><td data-label="Files">${count(v.manifest)}</td><td data-label="Version"><code>${esc(v.id)}</code></td><td class="row">${live ? '<span class="pill ok">live</span>' : `<a class="btn alt sm" href="${esc(sitePath(encodeURIComponent(site.slug), `/versions/${encodeURIComponent(v.id)}/restore`))}">Restore</a>`}</td></tr>`;
         })
         .join("")}</tbody></table></div>`
-    : '<p class="mut">Nothing published yet.</p>';
+    : '<div class="empty"><b>Nothing published yet</b>Publish from a terminal or ask your agent.</div>';
   return page(c, `${site.slug} versions`, `${tabs(site.slug, "versions")}${table}`, 200, "sites");
 }
 
@@ -441,7 +484,7 @@ async function settingsPage(c: Ctx, site: Site, message: string | null = null, s
   return page(
     c,
     `${site.slug} settings`,
-    `${tabs(site.slug, "settings")}<h2>Data rules</h2><p class="mut">Read only here. Change them by editing <code>.omee/app.json</code> and publishing again.</p><pre>${esc(rules)}</pre><h2>Delete site</h2>${msg(message)}${del}`,
+    `${tabs(site.slug, "settings")}<div class="card"><h2>Data rules</h2><p class="mut">Read only here. Change them by editing <code>.omee/app.json</code> and publishing again.</p><pre>${esc(rules)}</pre></div><div class="card danger-zone"><h2>Delete site</h2>${msg(message)}${del}</div>`,
     status,
     "sites",
   );
@@ -476,8 +519,8 @@ const dataHref = (site: Site, col?: string, id?: string, tail = ""): string => s
 async function collectionsPage(c: Ctx, site: Site): Promise<Response> {
   const cols = await appDb(c.env, site.slug).collections();
   const body = cols.length
-    ? `<div class="scroll"><table><thead><tr><th>Collection</th><th>Documents</th></tr></thead><tbody>${cols.map((x) => `<tr><td><a href="${esc(dataHref(site, x.col))}">${esc(x.col)}</a></td><td>${x.count}</td></tr>`).join("")}</tbody></table></div>`
-    : '<p class="mut">No data yet. Documents appear here once the page (or you) writes some.</p>';
+    ? `<div class="scroll"><table class="stack"><thead><tr><th>Collection</th><th>Documents</th></tr></thead><tbody>${cols.map((x) => `<tr><td data-label="Collection"><a href="${esc(dataHref(site, x.col))}">${esc(x.col)}</a></td><td data-label="Documents">${x.count}</td></tr>`).join("")}</tbody></table></div>`
+    : '<div class="empty"><b>No data yet</b>Documents appear here once the page (or you) writes some.</div>';
   return page(c, `${site.slug} data`, `${tabs(site.slug, "data")}${body}`, 200, "sites");
 }
 
@@ -492,17 +535,17 @@ async function collectionPage(c: Ctx, site: Site, col: string, message: string |
   if (!r.ok) return notFound(c);
   const recs = r.value.records;
   const table = recs.length
-    ? `<div class="scroll"><table><thead><tr><th>ID</th><th>Preview</th><th>Updated</th><th>Created by</th></tr></thead><tbody>${recs
-        .map((d) => `<tr><td><a href="${esc(dataHref(site, col, d.id))}">${esc(d.id)}</a></td><td><code>${esc(preview(d.data))}</code></td><td>${esc(whenMs(d.updatedAt))}</td><td>${esc(d.createdBy ?? "")}</td></tr>`)
+    ? `<div class="scroll"><table class="stack"><thead><tr><th>ID</th><th>Preview</th><th>Updated</th><th>Created by</th></tr></thead><tbody>${recs
+        .map((d) => `<tr><td data-label="ID"><a href="${esc(dataHref(site, col, d.id))}">${esc(d.id)}</a></td><td data-label="Preview"><code>${esc(preview(d.data))}</code></td><td data-label="Updated">${esc(whenMs(d.updatedAt))}</td><td data-label="Created by">${esc(d.createdBy ?? "")}</td></tr>`)
         .join("")}</tbody></table></div>`
-    : '<p class="mut">No documents in this collection.</p>';
+    : '<div class="empty"><b>No documents</b>This collection is empty.</div>';
   const more = r.value.nextCursor ? `<p><a class="btn alt sm" href="${esc(`${dataHref(site, col)}?cursor=${encodeURIComponent(r.value.nextCursor)}`)}">Next ${PAGE_SIZE}</a></p>` : "";
   const create = await form(
     c,
     dataPath(site, col),
     `<label for="nid">ID (optional)</label><input id="nid" type="text" name="id" value="${esc(draft?.id ?? "")}" autocomplete="off"><label for="njson">JSON</label><textarea id="njson" class="json" name="json" spellcheck="false">${esc(draft?.json ?? "{}")}</textarea><button type="submit">Create document</button>`,
   );
-  return page(c, `${site.slug} ${col}`, `${tabs(site.slug, "data")}<p><a href="${esc(dataHref(site))}">All collections</a> / <b>${esc(col)}</b></p>${msg(message)}${table}${more}<h2>New document</h2>${create}`, status, "sites");
+  return page(c, `${site.slug} ${col}`, `${tabs(site.slug, "data")}<p><a href="${esc(dataHref(site))}">All collections</a> / <b>${esc(col)}</b></p>${msg(message)}${table}${more}<div class="card"><h2>New document</h2>${create}</div>`, status, "sites");
 }
 
 /** Parses a JSON object from a textarea. Returns the object or an error message. */
@@ -582,20 +625,20 @@ async function documentDelete(c: Ctx, site: Site, col: string, id: string): Prom
 async function keysPage(c: Ctx, opts: { message?: string | null; status?: number; fresh?: { apiKey: string; label: string } } = {}): Promise<Response> {
   const keys = await listKeys(c.env, c.session!.email);
   const rows = keys.length
-    ? `<div class="scroll"><table><thead><tr><th>Label</th><th>Key</th><th>Created</th><th>Last used</th><th>Status</th><th></th></tr></thead><tbody>${(
+    ? `<div class="scroll"><table class="stack"><thead><tr><th>Label</th><th>Key</th><th>Created</th><th>Last used</th><th>Status</th><th></th></tr></thead><tbody>${(
         await Promise.all(
           keys.map(async (k) => {
             const revoke = k.status === "active" ? await form(c, `/keys/${k.id}/revoke`, '<button class="alt sm" type="submit">Revoke</button>', "inline") : "";
-            return `<tr><td>${esc(k.label)}</td><td><code>omee_${esc(k.prefix)}…</code></td><td>${esc(when(k.createdAt))}</td><td>${esc(when(k.lastUsedAt))}</td><td>${esc(k.status)}</td><td>${revoke}</td></tr>`;
+            return `<tr><td data-label="Label"><b>${esc(k.label)}</b></td><td data-label="Key"><code>omee_${esc(k.prefix)}…</code></td><td data-label="Created">${esc(when(k.createdAt))}</td><td data-label="Last used">${esc(when(k.lastUsedAt))}</td><td data-label="Status"><span class="pill${k.status === "active" ? " ok" : ""}">${esc(k.status)}</span></td><td class="row">${revoke}</td></tr>`;
           }),
         )
       ).join("")}</tbody></table></div>`
-    : '<p class="mut">No keys yet.</p>';
+    : '<div class="empty"><b>No keys yet</b>Create one below to publish from the command line or an agent.</div>';
   const fresh = opts.fresh
-    ? `<div class="msg ok" role="status"><b>New key “${esc(opts.fresh.label)}”.</b> Copy it now. It is shown once and cannot be recovered.<div class="key">${esc(opts.fresh.apiKey)}</div></div>`
+    ? `<div class="msg ok" role="status"><b>New key “${esc(opts.fresh.label)}”.</b> Copy it now. It is shown once and cannot be recovered.<div class="key">${esc(opts.fresh.apiKey)}</div><button class="brand sm" type="button" data-copy="${esc(opts.fresh.apiKey)}">Copy</button></div>`
     : "";
-  const create = await form(c, "/keys", `<label for="label">Label</label><input id="label" type="text" name="label" maxlength="40" required placeholder="laptop"><button type="submit">Create key</button>`);
-  return page(c, "API keys", `<h1>API keys</h1><p class="mut">Keys let the command line and agents publish as you. Never share them.</p>${fresh}${msg(opts.message)}${rows}<h2>New key</h2>${create}`, opts.status ?? 200, "keys");
+  const create = await form(c, "/keys", `<label for="label">Label</label><input id="label" type="text" name="label" maxlength="40" required placeholder="laptop"><button class="brand" type="submit">Create key</button>`);
+  return page(c, "API keys", `<div class="head"><div><h1>API keys</h1><p class="mut">Keys let the command line and agents publish as you. Never share them.</p></div></div>${fresh}${msg(opts.message)}${rows}<div class="card"><h2>New key</h2>${create}</div>`, opts.status ?? 200, "keys");
 }
 
 const keysGet = (c: Ctx): Promise<Response> => keysPage(c);
