@@ -27,7 +27,7 @@ a{color:inherit}
 <li><b>A live URL</b> for any folder of files: <code>your-site.${root}</code></li>
 <li><b>Invite-only pages.</b> Say who can see it, by email. They sign in with a link. No passwords.</li>
 <li><b>Data for the page.</b> A small database your page can read and write, with live updates.</li>
-<li><b>Free.</b> Pages are kept as long as your account exists.</li>
+<li><b>Free.</b> Pages are kept as long as your account exists. Each email can keep 5 MB of files.</li>
 </ul>
 
 <h2>How it works</h2>
@@ -44,7 +44,7 @@ const llms = (root: string, scheme: string) => `# omee
 
 > Hosting for what agents make. Publish a folder, get a URL. Optionally make it invite-only by email, and give the page a small database with live updates.
 
-Free. Sites are permanent while the account exists. Sign-in is by emailed code (no passwords).
+Free. Sites are permanent while the account exists, up to 5 MB of files per email across all its sites (`omee usage` shows the balance). Sign-in is by emailed code (no passwords).
 
 ## Install the CLI
 

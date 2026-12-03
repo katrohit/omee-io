@@ -16,6 +16,9 @@ const MAX_RULES_BYTES = 64 * 1024;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 const UPLOAD_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const DEFAULT_QUOTA_BYTES = 5 * 1024 * 1024;
+const VERSIONS_KEPT = 3; // the live version plus the newest others, per site
+const STALE_PENDING_MS = 60 * 60 * 1000;
 
 type Vars = { email: string };
 type C = Context<{ Bindings: Env; Variables: Vars }>;
@@ -41,6 +44,75 @@ async function deletePrefix(bucket: R2Bucket, prefix: string): Promise<void> {
     if (l.objects.length) await bucket.delete(l.objects.map((o) => o.key));
     cursor = l.truncated ? l.cursor : undefined;
   } while (cursor);
+}
+
+// ------------------------------------------------------------------ storage quota
+
+const quotaOf = (env: Env): number => {
+  const n = Number(env.ACCOUNT_QUOTA_BYTES);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_QUOTA_BYTES;
+};
+
+const sumSizes = (manifest: string): number => {
+  try {
+    return (JSON.parse(manifest) as { size?: number }[]).reduce((a, f) => a + (f.size ?? 0), 0);
+  } catch {
+    return 0;
+  }
+};
+
+const fmtBytes = (n: number): string => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`);
+
+/** Bytes of the live (current) version of each of an email's sites. */
+async function liveUsage(env: Env, email: string): Promise<{ slug: string; bytes: number }[]> {
+  const rows = await env.DB
+    .prepare("SELECT s.slug AS slug, v.manifest AS manifest FROM sites s JOIN versions v ON v.id = s.current_version WHERE s.owner_email = ?")
+    .bind(email)
+    .all<{ slug: string; manifest: string }>();
+  return rows.results.map((r) => ({ slug: r.slug, bytes: sumSizes(r.manifest) }));
+}
+
+const usedElsewhere = async (env: Env, email: string, slug: string): Promise<number> =>
+  (await liveUsage(env, email)).filter((u) => u.slug !== slug).reduce((a, u) => a + u.bytes, 0);
+
+const quotaError = (env: Env, elsewhere: number, needed: number) =>
+  err(
+    "too_large",
+    `storage limit: one email can keep ${fmtBytes(quotaOf(env))} of live files across all its sites. Your other sites use ${fmtBytes(elsewhere)} and this site would need ${fmtBytes(needed)}.`,
+  );
+
+/** Sums this upload's staged bytes (excluding `ownKey`) and clears abandoned uploads older than an hour. */
+async function stagedBytes(bucket: R2Bucket, slug: string, uploadId: string, ownKey: string): Promise<number> {
+  const base = `sites/${slug}/pending/`;
+  const mine = `${base}${uploadId}/`;
+  const stale: string[] = [];
+  let total = 0;
+  let cursor: string | undefined;
+  do {
+    const l = await bucket.list({ prefix: base, cursor, limit: 1000 });
+    for (const o of l.objects) {
+      if (Date.now() - o.uploaded.getTime() > STALE_PENDING_MS) stale.push(o.key);
+      else if (o.key.startsWith(mine) && o.key !== ownKey) total += o.size;
+    }
+    cursor = l.truncated ? l.cursor : undefined;
+  } while (cursor);
+  for (let i = 0; i < stale.length; i += 1000) await bucket.delete(stale.slice(i, i + 1000));
+  return total;
+}
+
+/** Keep the live version plus the newest others; delete the rest so history cannot grow without bound. */
+async function pruneVersions(env: Env, slug: string): Promise<void> {
+  const site = await getSite(env, slug);
+  const rows = await env.DB
+    .prepare("SELECT id FROM versions WHERE slug = ? AND finalized_at IS NOT NULL ORDER BY id DESC")
+    .bind(slug)
+    .all<{ id: string }>();
+  const keep = new Set<string>([...(site?.current_version ? [site.current_version] : []), ...rows.results.slice(0, VERSIONS_KEPT).map((r) => r.id)]);
+  for (const r of rows.results) {
+    if (keep.has(r.id)) continue;
+    await deletePrefix(env.SITES, `sites/${slug}/${r.id}/`);
+    await env.DB.prepare("DELETE FROM versions WHERE id = ?").bind(r.id).run();
+  }
 }
 
 async function ownedSite(c: C, slug: string): Promise<Site | Response> {
@@ -135,6 +207,11 @@ apiApp.use("/v1/*", async (c, next) => {
 
 apiApp.get("/v1/whoami", (c) => c.json({ email: c.get("email") }));
 
+apiApp.get("/v1/usage", async (c) => {
+  const sites = await liveUsage(c.env, c.get("email"));
+  return c.json({ usedBytes: sites.reduce((a, u) => a + u.bytes, 0), limitBytes: quotaOf(c.env), versionsKept: VERSIONS_KEPT, sites });
+});
+
 // ------------------------------------------------------------------ sites
 
 const siteView = (env: Env, s: Site) => ({
@@ -220,9 +297,15 @@ apiApp.put("/v1/sites/:slug/files/*", async (c) => {
   const supplied = c.req.header("x-omee-upload");
   if (supplied && !UPLOAD_RE.test(supplied)) return err("invalid", "invalid x-omee-upload id");
   const uploadId = supplied ?? randomToken(12);
+
+  // Per-email storage cap, enforced while staging so oversized data is never accepted.
+  const stagedKey = `sites/${s.slug}/pending/${uploadId}/${path}`;
+  const elsewhere = await usedElsewhere(c.env, c.get("email"), s.slug);
+  const staged = await stagedBytes(c.env.SITES, s.slug, uploadId, stagedKey);
+  if (elsewhere + staged + bytes.byteLength > quotaOf(c.env)) return quotaError(c.env, elsewhere, staged + bytes.byteLength);
   const contentType = (c.req.header("content-type") ?? "application/octet-stream").replace(/[\r\n]/g, "");
   const sha256 = await sha256Hex(bytes);
-  await c.env.SITES.put(`sites/${s.slug}/pending/${uploadId}/${path}`, bytes, {
+  await c.env.SITES.put(stagedKey, bytes, {
     httpMetadata: { contentType },
     customMetadata: { sha256, size: String(bytes.byteLength) },
   });
@@ -271,6 +354,14 @@ apiApp.post("/v1/sites/:slug/finalize", async (c) => {
     }
   }
 
+  // Exact storage check for the whole publish (the live version of this site is replaced, not added to).
+  const total = files.reduce((a, f) => a + f.size, 0);
+  const elsewhere = await usedElsewhere(env, c.get("email"), s.slug);
+  if (elsewhere + total > quotaOf(env)) {
+    await deletePrefix(env.SITES, pending);
+    return quotaError(env, elsewhere, total);
+  }
+
   // Rules manifest: validate before anything becomes live.
   let rules: object = {};
   const rulesFile = files.find((f) => f.path === ".omee/app.json");
@@ -315,6 +406,7 @@ apiApp.post("/v1/sites/:slug/finalize", async (c) => {
     .run();
   await activate(env, s, versionId, rules);
   await deletePrefix(env.SITES, pending);
+  await pruneVersions(env, s.slug);
   return c.json({ versionId, url: siteUrl(env, s.slug), unchanged: false });
 });
 
@@ -344,6 +436,8 @@ apiApp.post("/v1/sites/:slug/versions/:id/restore", async (c) => {
     .bind(id, s.slug)
     .first<{ id: string; manifest: string }>();
   if (!v) return err("not_found", "no such version");
+  const elsewhere = await usedElsewhere(c.env, c.get("email"), s.slug);
+  if (elsewhere + sumSizes(v.manifest) > quotaOf(c.env)) return quotaError(c.env, elsewhere, sumSizes(v.manifest));
   let rules: object = {};
   const files = JSON.parse(v.manifest) as ManifestFile[];
   if (files.some((f) => f.path === ".omee/app.json")) {

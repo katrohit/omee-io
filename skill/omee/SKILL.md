@@ -25,7 +25,7 @@ omee publish ./dist             # first run creates a site; last line is  url=ht
 omee publish ./dist             # run again to update the same site (slug is kept in .omee/state.json)
 ```
 
-Tell the human the URL from the `url=` line. Files at the folder root: `index.html` serves at `/`, `docs/index.html` at `/docs`, and `404.html` is used for missing pages. Limits: 200 files, 25 MB per file.
+Tell the human the URL from the `url=` line. Files at the folder root: `index.html` serves at `/`, `docs/index.html` at `/docs`, and `404.html` is used for missing pages. Limits: 200 files per publish, and **5 MB of live files per email across all of its sites** (`omee usage` shows what is used). Publishing over the limit fails with `too_large`. Only the latest 3 versions of each site are kept.
 
 ## Make a site private
 

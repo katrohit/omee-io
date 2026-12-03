@@ -12,4 +12,6 @@ export interface Env {
   EMAIL_FROM?: string;
   /** Comma-separated subdomain labels served by their DNS origin instead of the Worker (e.g. "app"). */
   ORIGIN_PASSTHROUGH?: string;
+  /** Max bytes of live files one email may keep across all its sites. Default 5 MiB. */
+  ACCOUNT_QUOTA_BYTES?: string;
 }

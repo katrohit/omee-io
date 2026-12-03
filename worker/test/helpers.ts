@@ -62,7 +62,7 @@ export async function publish(
       headers: { authorization: `Bearer ${key}`, "content-type": ct, "x-omee-upload": uploadId },
       body: bytes,
     });
-    if (r.status !== 200) throw new Error(`upload failed ${r.status}: ${await r.text()}`);
+    if (r.status !== 200) return { slug, url: "", versionId: "", unchanged: false, status: r.status, body: await r.json().catch(() => ({})) };
     manifest.push({ path, size: bytes.length, sha256: await sha256(bytes.buffer as ArrayBuffer), contentType: ct });
   }
   const f = await api(`/v1/sites/${slug}/finalize`, key, { method: "POST", json: { files: manifest }, headers: { "x-omee-upload": uploadId } });
