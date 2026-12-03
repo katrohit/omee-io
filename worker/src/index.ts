@@ -1,6 +1,7 @@
 import { apiApp } from "./api";
 import { authApp } from "./auth";
 import { RESERVED_SLUGS, SLUG_RE, hosts } from "./config";
+import { handleDashboard } from "./dashboard";
 import { handleHome } from "./home";
 import { handleSite } from "./sites";
 import type { Env } from "./types";
@@ -22,7 +23,12 @@ export default {
 
     if (host === h.auth) return authApp.fetch(req, env, ctx);
     if (host === h.api) return apiApp.fetch(req, env, ctx);
-    if (host === h.root || host === `www.${h.root}`) return handleHome(req, env);
+    if (host === h.root) {
+      // The owner dashboard owns the root host; public pages (landing, terms, llms.txt, CLI) fall through.
+      const r = await handleDashboard(req, env, ctx);
+      return r ?? handleHome(req, env);
+    }
+    if (host === `www.${h.root}`) return handleHome(req, env);
 
     const suffix = `.${h.root}`;
     if (host.endsWith(suffix)) {

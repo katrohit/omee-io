@@ -15,9 +15,10 @@ curl -fsSL https://omee.io/install.sh | sh   # installs `omee` to ~/.local/bin, 
 omee whoami                     # already signed in? then skip the rest
 omee login <email>              # emails a 6-digit code
 omee login <email> --code 123456   # after the human reads you the code
+omee login --web                # on a remote box: prints a URL and code; the human signs in (Google or email link) in any browser
 ```
 
-Ask the human for the code from their email. Credentials are stored in `~/.omee/credentials`. **Never print, log or paste the API key.**
+Ask the human for the code from their email, or use `omee login --web` when you run somewhere the human can't read your terminal and a browser is available elsewhere. Credentials are stored in `~/.omee/credentials`. **Never print, log or paste the API key.**
 
 ## Publish
 
@@ -33,11 +34,13 @@ Tell the human the URL from the `url=` line. Files at the folder root: `index.ht
 ```bash
 omee access set <slug> --mode restricted --emails a@x.com,b@y.com
 omee access set <slug> --mode restricted --domains example.com      # everyone at a domain
-omee access get <slug>
+omee access get <slug>                                              # shows mode, emails, domains and methods
 omee access set <slug> --mode public                                # open it again
+omee access set <slug> --methods magic                              # turn Google sign-in off (also: --methods google, or google,magic)
 ```
 
-- Visitors enter their email at a sign-in page and receive a link. No passwords.
+- Visitors sign in with **Google** or an emailed link; both are on by default. No passwords. An invited person only needs a Google account whose email is on the allowlist (or in an allowed domain).
+- `--methods` changes only how people may sign in; mode and the lists stay as they are. At least one method must stay on, and the owner can always sign in.
 - `access set` **replaces** the lists, so include everyone who should keep access. Any change signs everyone out; they sign in again with a fresh link.
 - `--notify` also emails an invite to each newly added address. **Ask the human before using `--notify`**, and before inviting anyone at all.
 
@@ -69,7 +72,7 @@ Levels per action: `public` (anyone who can reach the page), `viewer` (a signed-
 
 ```js
 // who am I?
-const me = await (await fetch("./.omee/me")).json();   // {email, level: "anonymous"|"viewer"|"owner"}
+const me = await (await fetch("./.omee/me")).json();   // {email, level: "anonymous"|"viewer"|"owner", method: "magic"|"google"|"account"|null}
 
 // create / read / update / delete
 await fetch("./.omee/data/entries", { method: "POST", headers: { "content-type": "application/json" },
@@ -82,7 +85,7 @@ await fetch("./.omee/data/entries/ID", { method: "PATCH", headers: { "content-ty
 await fetch("./.omee/data/entries/ID", { method: "DELETE" });
 ```
 
-Records look like `{id, data, version, createdAt, updatedAt, createdBy}`. `where` ops: `== != < <= > >= in array-contains`. Errors look like `{error:{code,message}}` with codes `forbidden not_found conflict version_mismatch invalid too_large rate_limited`.
+Records look like `{id, data, version, createdAt, updatedAt, createdBy}`. `where` ops: `== != < <= > >= in array-contains`. Errors look like `{error:{code,message}}` with codes `forbidden not_found conflict version_mismatch invalid too_large rate_limited quota_exceeded`.
 
 ### Live updates
 
@@ -120,10 +123,20 @@ omee versions <slug>
 omee restore <slug> <versionId>
 ```
 
+## Keys and the dashboard
+
+Prefer the CLI for publishing. The human can also manage everything in a browser at https://omee.io (sign in with Google or an emailed link): their sites, access, data, versions and API keys.
+
+```bash
+omee keys list                  # id, label, key prefix, status (never the full key)
+omee keys create <label>        # prints the key once; give it to the human or a CI secret store, never to a log
+omee keys revoke <id>
+```
+
 ## Rules
 
 - **Escape visitor text before rendering.** Use `textContent`, never `innerHTML`, for anything from the data API.
 - **Never store secrets in data.** Anyone allowed to read a collection can read everything in it.
-- **Never print the API key**, and never commit `~/.omee/credentials`.
+- **Never print the API key** (or paste the output of `omee keys create` anywhere), and never commit `~/.omee/credentials`.
 - **Ask before sending invites** (`--notify`) or adding people to a private site.
 - Every command ends with a parsable line (`url=...`, `count=...`); on failure it exits non-zero and prints `error=<code>`.

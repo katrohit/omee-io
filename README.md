@@ -7,7 +7,7 @@ Agent-friendly hosting with a tiny backend, on Cloudflare. An agent can, one com
 3. read and write app data from the page, with live updates,
 4. read and write the same data from the CLI.
 
-Invited viewers sign in with an emailed magic link. No passwords. Free. See [SPEC.md](SPEC.md) for the full design and [skill/omee/SKILL.md](skill/omee/SKILL.md) for the agent skill.
+Invited viewers sign in with Google or an emailed magic link. No passwords. Free. See [SPEC.md](SPEC.md) (phase 1) and [SPEC-2.md](SPEC-2.md) (Google sign-in, owner dashboard) for the full design and [skill/omee/SKILL.md](skill/omee/SKILL.md) for the agent skill.
 
 ```bash
 curl -fsSL https://omee.io/install.sh | sh      # single file, needs Node 20+; or: curl -fsSL https://omee.io/omee.mjs | node - <args>
@@ -15,6 +15,34 @@ omee login you@example.com
 omee publish ./site                         # -> url=https://<slug>.omee.io/
 omee access set <slug> --mode restricted --emails friend@example.com
 ```
+
+## Sign-in and the dashboard
+
+Two kinds of sign-in, both proving a verified, lowercased email (Google and the emailed link are the same principal):
+
+- **Viewer gate** (`auth.omee.io/access?slug=`): "Continue with Google" and an email form. Allowed: the owner, `allowedEmails`, `allowedDomains`, and only by a method in the site's `methods`.
+- **Owner login** (`omee.io/login`): anyone with a verified email; the first sign-in creates the account. Then manage sites in a browser at `https://omee.io` (sites, access, data, versions, API keys, delete). See [docs/dashboard.md](docs/dashboard.md).
+
+`omee login --web` lets an agent on a remote box get an API key while a person signs in in any browser.
+
+Google is optional: with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` unset there is no Google button and `/oauth/google/*` is 404. Setup: [scripts/google-setup.md](scripts/google-setup.md). For local development Google only allows `http://localhost` redirects, so set `GOOGLE_MOCK=1` in `worker/.dev.vars`: a mock provider (only honoured when `ROOT_DOMAIN` is a localhost host) replaces the redirect to Google with a plain page where you type an email and tick "Verified".
+
+## API additions (phase 2)
+
+All on `api.omee.io`. Key management needs a non-revoked API key; a site or dashboard cookie cannot create keys.
+
+| Call | What |
+|---|---|
+| `POST /v1/auth/device` | start browser login: `{deviceCode, userCode, verificationUrl, expiresIn, interval}` (20/hour per IP) |
+| `POST /v1/auth/device/poll` `{deviceCode}` | `{status: "pending" \| "slow_down" \| "done" \| "expired", apiKey?}`; the key is returned once |
+| `GET /v1/keys` | list: id, label, prefix, createdAt, lastUsedAt, status (never the key) |
+| `POST /v1/keys` `{label}` | create (label 1-40 chars); the key is returned once. Up to 20 active keys, 10 creations/hour |
+| `DELETE /v1/keys/{id}` | revoke; takes effect on the next request |
+| `GET`/`PATCH /v1/sites/{slug}/access` | now include `methods` (`["magic","google"]`, at least one; replaces; bumps `policyVersion`) |
+
+CLI: `omee login --web`, `omee access set <slug> --methods google,magic`, `omee keys list|create <label>|revoke <id>`. `GET /.omee/me` on a site returns `{email, level, method}` with `method` one of `magic`, `google`, `account` or `null`.
+
+New quotas (also enforced by the dashboard, over-limit returns `403 quota_exceeded`): `MAX_SITES_PER_USER` (default 20) and `MAX_KEYS_PER_USER` (default 20).
 
 ## Limits
 
@@ -30,7 +58,7 @@ Each email can keep **5 MB of live files across all of its sites** (`ACCOUNT_QUO
 | `examples/rsvp/` | a page using the data API and live updates |
 | `scripts/` | `setup.sh`, `e2e.sh`, deploy helpers |
 
-One Worker is routed by `Host`: `{slug}.omee.io` serves a site, `auth.omee.io` the sign-in gate, `api.omee.io` the control plane, and `omee.io` a plain home page plus `/llms.txt`.
+One Worker is routed by `Host`: `{slug}.omee.io` serves a site, `auth.omee.io` the sign-in gate, `api.omee.io` the control plane, and `omee.io` the home page, `/llms.txt` and the owner dashboard (`/login`, `/sites`, `/keys`).
 
 ## Develop
 
@@ -39,8 +67,8 @@ npm ci
 scripts/setup.sh --local-only     # writes worker/.dev.vars (gitignored)
 npm test                          # unit/integration tests in the Workers runtime
 npm run typecheck
-scripts/e2e.sh                    # CLI -> publish -> restrict -> magic link -> RSVP -> websocket
-npm run dev                       # wrangler dev; sites at {slug}.localhost:8787
+scripts/e2e.sh                    # CLI -> publish -> restrict -> magic link / mock Google -> RSVP -> websocket
+npm run dev                       # wrangler dev; sites at {slug}.localhost:8787 (add GOOGLE_MOCK=1 to worker/.dev.vars to try Google sign-in locally)
 ```
 
 In local dev there is no mail provider: the sign-in code or link is printed to the Worker log and, for tests only, returned in the JSON of `POST /v1/auth/request-code` and `POST auth.localhost/access` when `Accept: application/json`. That never happens when `ROOT_DOMAIN` is not localhost.
@@ -55,6 +83,7 @@ Deploys run from GitHub Actions (`.github/workflows/deploy.yml`): every push to 
 | secret | `CLOUDFLARE_ACCOUNT_ID` | |
 | secret | `SESSION_SECRET` | 32+ random bytes, base64; rotating it signs everyone out |
 | secret | `EMAIL_API_KEY` | Resend key. Without it no sign-in email is sent in production |
+| secret | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional. Google OAuth web client (see [scripts/google-setup.md](scripts/google-setup.md)); no Google button unless both are set |
 | variable | `D1_DATABASE_ID` | the `omee` D1 database id |
 | variable | `ADMIN_EMAIL` | optional. Gets an email ("New omee signup: ...") whenever a new account is created. Needs `EMAIL_API_KEY` to actually send |
 

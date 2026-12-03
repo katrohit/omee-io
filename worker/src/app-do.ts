@@ -506,6 +506,11 @@ export class AppDB extends DurableObject<Env> {
     }
   }
 
+  /** Collections that hold documents, with counts. Control-plane only (the dashboard data tab). */
+  async collections(): Promise<{ col: string; count: number }[]> {
+    return (this.sql.exec("SELECT col, COUNT(*) AS c FROM docs GROUP BY col ORDER BY col").toArray() as { col: string; c: number }[]).map((r) => ({ col: r.col, count: r.c }));
+  }
+
   // --------------------------------------------------------------- cleanup
 
   /** Remove every document and close every socket (site deletion). */
