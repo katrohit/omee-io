@@ -22,4 +22,9 @@ describe("cli distribution", () => {
     expect(t).not.toContain("npm install");
     expect(t).toContain("/install.sh");
   });
+  it("home page describes more than folders", async () => {
+    const t = await (await SELF.fetch(`${root}/`)).text();
+    expect(t).toContain("quizzes");
+    expect(t).toContain("PDFs");
+  });
 });

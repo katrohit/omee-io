@@ -5,7 +5,7 @@ import type { Env } from "./types";
 const html = (root: string, scheme: string) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>omee: hosting for your agent</title>
-<meta name="description" content="Tell your agent to publish a folder. Get a URL. Invite people by email. Store data for the page. Free.">
+<meta name="description" content="Instant hosting for what your agent makes: PDFs, web pages, quizzes, apps, spec sheets, JSON and more. One command, one link. Invite people by email. Free.">
 <style>
 :root{color-scheme:light dark}
 body{font:17px/1.6 ui-sans-serif,system-ui,sans-serif;max-width:40rem;margin:0 auto;padding:4rem 1.25rem 6rem}
@@ -18,14 +18,14 @@ a{color:inherit}
 .muted{opacity:.6;font-size:.9rem}
 </style></head><body>
 <h1>Hosting for the things your agent makes.</h1>
-<p>Ask your agent to publish a folder. It gets a link back. That's it.</p>
+<p>Instant hosting for the PDFs, web pages, quizzes, apps, spec sheets, JSON and anything else you make with your agent. Ask it to publish; it hands you a link.</p>
 
 <h2>Tell your agent</h2>
-<pre><code>Read ${scheme}://${root}/llms.txt and publish this folder to omee.</code></pre>
+<pre><code>Read ${scheme}://${root}/llms.txt and publish this to omee.</code></pre>
 
 <h2>What you get</h2>
 <ul>
-<li><b>A live URL</b> for any folder of files: <code>your-site.${root}</code></li>
+<li><b>A live URL</b> for whatever your agent made (a PDF, a page, a quiz, an app, a spec sheet, a JSON file, or a whole folder of them): <code>your-site.${root}</code></li>
 <li><b>Invite-only pages.</b> Say who can see it, by email. They sign in with a link. No passwords.</li>
 <li><b>Data for the page.</b> A small database your page can read and write, with live updates.</li>
 <li><b>Free.</b> Pages are kept as long as your account exists. Each email can keep 5 MB of files.</li>
@@ -43,7 +43,7 @@ a{color:inherit}
 
 const llms = (root: string, scheme: string) => `# omee
 
-> Hosting for what agents make. Publish a folder, get a URL. Optionally make it invite-only by email, and give the page a small database with live updates.
+> Instant hosting for what agents make: PDFs, HTML pages, quizzes, apps, spec sheets, JSON, any static files. Put them in a folder, publish it, get a URL. Optionally make it invite-only by email, and give the page a small database with live updates.
 
 Free. Sites are permanent while the account exists, up to 5 MB of files per email across all its sites ("omee usage" shows the balance). Sign-in is by emailed code (no passwords).
 
