@@ -5,7 +5,7 @@ name: ci and deploy
 #
 # Nothing secret or environment-specific lives in the repo. The `Production` environment holds:
 #   secrets:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SESSION_SECRET, EMAIL_API_KEY (optional)
-#   variables: D1_DATABASE_ID
+#   variables: D1_DATABASE_ID, ADMIN_EMAIL (optional: gets an email on every new signup)
 # Populate it with scripts/sync-github-env.sh.
 
 on:
@@ -47,6 +47,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+      ADMIN_EMAIL: ${{ vars.ADMIN_EMAIL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -74,7 +75,9 @@ jobs:
           umask 077
           jq -n --arg s "$SESSION_SECRET" --arg e "$EMAIL_API_KEY" \
             '{SESSION_SECRET: $s} + (if $e == "" then {} else {EMAIL_API_KEY: $e} end)' > "$RUNNER_TEMP/secrets.json"
-          npx wrangler deploy --config wrangler.deploy.toml --secrets-file "$RUNNER_TEMP/secrets.json"
+          extra=()
+          [ -n "$ADMIN_EMAIL" ] && extra+=(--var "ADMIN_EMAIL:$ADMIN_EMAIL")
+          npx wrangler deploy --config wrangler.deploy.toml --secrets-file "$RUNNER_TEMP/secrets.json" "${extra[@]}"
 
       - name: Remove secrets file
         if: always()

@@ -13,6 +13,7 @@ export default defineConfig(async () => {
             ROOT_DOMAIN: "localhost:8787",
             ORIGIN_PASSTHROUGH: "app",
             ACCOUNT_QUOTA_BYTES: "20000",
+            ADMIN_EMAIL: "admin@example.com",
             SESSION_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
             TEST_MIGRATIONS: migrations,
           },

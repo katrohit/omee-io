@@ -68,6 +68,16 @@ export function codeEmail(code: string): Omit<Message, "to"> {
   };
 }
 
+/** Sent to ADMIN_EMAIL when a brand-new account is created. Contains no keys, codes or links. */
+export function signupNotifyEmail(email: string, when: Date): Omit<Message, "to"> {
+  const at = when.toISOString();
+  return {
+    subject: `New omee signup: ${email}`,
+    text: `${email} just signed up for omee.\n\nTime: ${at}`,
+    html: `<p><b>${escapeHtml(email)}</b> just signed up for omee.</p><p>Time: ${escapeHtml(at)}</p>`,
+  };
+}
+
 export function inviteEmail(slug: string, url: string): Omit<Message, "to"> {
   return {
     subject: `You were invited to ${slug}`,

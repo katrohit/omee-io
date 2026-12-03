@@ -3,7 +3,7 @@ import { z } from "zod";
 import { RESERVED_SLUGS, SLUG_RE, hosts, nowSec, siteUrl } from "./config";
 import { randomToken, sha256Hex, sixDigitCode, timingSafeEqual, ulid } from "./crypto";
 import { appDb, errorResponse, handleData } from "./data-routes";
-import { codeEmail, inviteEmail, isConsole, pickSender } from "./email";
+import { codeEmail, inviteEmail, isConsole, pickSender, signupNotifyEmail } from "./email";
 import { clientIp, hit } from "./ratelimit";
 import { fail, type ErrCode } from "./result";
 import { parseManifest } from "./rules";
@@ -183,7 +183,14 @@ apiApp.post("/v1/auth/verify-code", async (c) => {
     .run();
   if (res.meta.changes !== 1) return err("invalid", "invalid or expired code");
 
-  await env.DB.prepare("INSERT OR IGNORE INTO users (email, created_at) VALUES (?, ?)").bind(email, now).run();
+  const created = await env.DB.prepare("INSERT OR IGNORE INTO users (email, created_at) VALUES (?, ?)").bind(email, now).run();
+  // Admin heads-up on a genuinely new account (not on repeat logins). Never blocks or fails the login.
+  const admin = env.ADMIN_EMAIL?.trim();
+  if (created.meta.changes === 1 && admin) {
+    c.executionCtx.waitUntil(
+      pickSender(env).send({ to: admin, ...signupNotifyEmail(email, new Date()) }).catch(() => undefined),
+    );
+  }
   const apiKey = `omee_${randomToken(32)}`;
   await env.DB
     .prepare("INSERT INTO api_keys (id, email, key_hash, created_at) VALUES (?, ?, ?, ?)")
