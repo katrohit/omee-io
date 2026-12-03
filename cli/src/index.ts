@@ -251,6 +251,13 @@ async function cmdSites(): Promise<void> {
   console.log(`count=${r.sites.length}`);
 }
 
+async function cmdUsage(): Promise<void> {
+  const r = await call("GET", "/v1/usage");
+  for (const u of r.sites) console.log(`${u.slug}  ${u.bytes} bytes`);
+  console.log(`using ${r.usedBytes} of ${r.limitBytes} bytes across your sites (the latest ${r.versionsKept} versions of each site are kept)`);
+  console.log(`used=${r.usedBytes} limit=${r.limitBytes}`);
+}
+
 const list = (s: string | undefined) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
 
 async function cmdAccess(a: Args): Promise<void> {
@@ -351,6 +358,8 @@ async function main(): Promise<void> {
       return cmdPublish(a);
     case "sites":
       return cmdSites();
+    case "usage":
+      return cmdUsage();
     case "access":
       return cmdAccess({ ...a, pos: a.pos });
     case "data":

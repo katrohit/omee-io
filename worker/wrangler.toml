@@ -18,6 +18,8 @@ ROOT_DOMAIN = "omee.io"
 EMAIL_FROM = "omee <login@omee.io>"
 # Subdomains that bypass the Worker and go to their own DNS origin (comma-separated).
 ORIGIN_PASSTHROUGH = "app"
+# Per-email storage cap for live files across all of that email's sites (5 MiB).
+ACCOUNT_QUOTA_BYTES = "5242880"
 
 [[d1_databases]]
 binding = "DB"

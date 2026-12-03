@@ -353,3 +353,11 @@ Also ship `examples/rsvp/` (index.html using `./.omee/data/entries`, `./.omee/me
 - Cookie lifetime 30 days; magic link 15 minutes; handoff 60 seconds.
 - `ROOT_DOMAIN` from env; if unset in production config, fail startup with a clear message.
 - Extension points to keep clean for later: `extra_hosts` (custom domains), a second sender, additional `mode` values.
+
+## 16. Amendment: per-email storage quota
+
+- One email (site owner) may keep at most `ACCOUNT_QUOTA_BYTES` (default 5 MiB) of **live** files, summed over the current version of every site it owns. Document-store data (section 6.2) is not counted.
+- Enforced at three points: per `PUT` (this upload's staged bytes plus the owner's other sites), at `finalize` (exact total; a site's own previous version is replaced, not added), and at `restore`. Over the limit returns `413 too_large`.
+- Each site keeps its live version plus the newest others, at most 3 versions in all; older versions and their files are deleted after a successful publish.
+- Staged uploads older than 1 hour are deleted opportunistically on the next `PUT` to that site.
+- `GET /v1/usage` returns `{usedBytes, limitBytes, versionsKept, sites}`; the CLI has `omee usage`.

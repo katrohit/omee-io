@@ -12,6 +12,7 @@ export default defineConfig(async () => {
           bindings: {
             ROOT_DOMAIN: "localhost:8787",
             ORIGIN_PASSTHROUGH: "app",
+            ACCOUNT_QUOTA_BYTES: "20000",
             SESSION_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
             TEST_MIGRATIONS: migrations,
           },
