@@ -401,7 +401,7 @@ async function overview(c: Ctx, site: Site): Promise<Response> {
 
 // ------------------------------------------------------------------- access
 
-async function accessPage(c: Ctx, site: Site, message: string | null = null, kind: "err" | "ok" = "err", status = 200, draft?: { mode: string; emails: string; domains: string; methods: string[] }): Promise<Response> {
+async function accessPage(c: Ctx, site: Site, message: string | null = null, kind: "err" | "ok" = "err", status = 200, draft?: { mode: string; emails: string; domains: string; methods: string[] }, methodsError: string | null = null): Promise<Response> {
   const d = draft ?? { mode: site.mode, emails: site.allowed_emails.join("\n"), domains: site.allowed_domains.join("\n"), methods: site.auth_methods };
   const slugPath = sitePath(site.slug, "/access");
   const f = await form(
@@ -411,7 +411,7 @@ async function accessPage(c: Ctx, site: Site, message: string | null = null, kin
 <label>Owner</label><p class="mut"><b>${esc(site.owner_email)}</b> always has access and cannot be removed.</p>
 <label for="emails">Allowed emails (one per line)</label><textarea id="emails" name="emails" spellcheck="false">${esc(d.emails)}</textarea>
 <label for="domains">Allowed domains (one per line)</label><textarea id="domains" name="domains" spellcheck="false">${esc(d.domains)}</textarea>
-<label>Sign-in methods</label><label class="chk"><input type="checkbox" name="methods" value="magic"${d.methods.includes("magic") ? " checked" : ""}>Email link</label><label class="chk"><input type="checkbox" name="methods" value="google"${d.methods.includes("google") ? " checked" : ""}>Google</label>
+<label>Sign-in methods</label><label class="chk"><input type="checkbox" name="methods" value="magic"${d.methods.includes("magic") ? " checked" : ""}>Email link</label><label class="chk"><input type="checkbox" name="methods" value="google"${d.methods.includes("google") ? " checked" : ""}>Google</label>${msg(methodsError)}
 <label class="chk"><input type="checkbox" name="notify" value="1">Send invite emails to newly added addresses</label>
 <p class="mut">Saving signs everyone out of this site; they sign in again.</p><button type="submit">Save access</button>`,
   );
@@ -427,6 +427,9 @@ async function accessPost(c: Ctx, site: Site): Promise<Response> {
   const emails = lines(f.get("emails"));
   const domains = lines(f.get("domains"));
   const methods = f.all("methods");
+  if (!methods.some((m) => m === "magic" || m === "google")) {
+    return accessPage(c, site, null, "err", 400, { mode, emails: emails.join("\n"), domains: domains.join("\n"), methods }, "Choose at least one sign-in method: Email link or Google.");
+  }
   const r = await setAccess(c.env, c.ctx, site, { mode, allowedEmails: emails, allowedDomains: domains, methods, notify: f.has("notify") });
   if (!r.ok) return accessPage(c, site, r.message, "err", failStatus(r.code), { mode, emails: emails.join("\n"), domains: domains.join("\n"), methods });
   return redirect(`${sitePath(encodeURIComponent(site.slug), "/access")}?saved=1`, 303);

@@ -134,7 +134,9 @@ describe("15. access tab", () => {
     const before = await pv(o.slug);
     const noMethods = await post(path, o.cookie, [["mode", "restricted"], ["emails", ""]]);
     expect(noMethods.status).toBe(400);
-    expect(await noMethods.text()).toContain("at least one");
+    const noMethodsHtml = await noMethods.text();
+    expect(noMethodsHtml).toContain("Choose at least one sign-in method: Email link or Google.");
+    expect(noMethodsHtml).not.toContain("magic, google");
     const badEmail = await post(path, o.cookie, [["mode", "restricted"], ["emails", "not-an-email"], ["methods", "magic"]]);
     expect(badEmail.status).toBe(400);
     const badMode = await post(path, o.cookie, [["mode", "bogus"], ["methods", "magic"]]);
