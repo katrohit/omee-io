@@ -24,6 +24,10 @@ ACCOUNT_QUOTA_BYTES = "5242880"
 MAX_SITES_PER_USER = "20"
 MAX_KEYS_PER_USER = "20"
 
+# Hourly sweep of expired anonymous sites.
+[triggers]
+crons = ["17 * * * *"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "omee"

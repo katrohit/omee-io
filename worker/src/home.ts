@@ -64,7 +64,7 @@ const llms = (root: string, scheme: string, api: string) => `# omee
 
 > Instant hosting for what agents make: PDFs, HTML pages, quizzes, apps, spec sheets, JSON, any static files. Put them in a folder, publish it, get a URL. Optionally make it invite-only by email, and give the page a small database with live updates.
 
-Free. Sites are permanent while the account exists, up to 5 MB of files per email across all its sites ("omee usage" shows the balance). Sign-in is by emailed code or Google (no passwords). The human can also manage sites, access, data and API keys in a browser at ${scheme}://${root}.
+Free. No account needed to try it: publish anonymously and the site lives for 24 hours (see "Anonymous publishing" below). Sites in an account are permanent while the account exists, up to 5 MB of files per email across all its sites ("omee usage" shows the balance). Sign-in is by emailed code or Google (no passwords). The human can also manage sites, access, data and API keys in a browser at ${scheme}://${root}.
 
 ## Install the CLI (once)
 
@@ -76,6 +76,30 @@ Can't install anything (sandboxed, read-only home)? Run it without installing, f
 
     curl -fsSL ${scheme}://${root}/omee.mjs -o omee.mjs
     node omee.mjs login you@example.com       # then use \`node omee.mjs\` wherever this page says \`omee\`
+
+## Anonymous publishing (no account, no sign-in)
+
+If the human has not signed in to omee, do not stop to ask for an email. Just publish; \`omee publish\` falls back to an anonymous site:
+
+    omee publish ./folder
+    # created anonymous site calm-jade-otter
+    # url=${scheme}://calm-jade-otter.${root}/
+    # anonymous=true expires=2026-01-02T03:04:05.000Z
+    # claim=${scheme}://${root}/claim/omee_anon_...
+
+Anonymous sites are public, get a random three-word slug (no custom slugs), hold up to 2 MB, and are DELETED 24 hours after publishing unless claimed. Re-running \`omee publish\` in the same folder updates the same anonymous site (it does not extend the 24 hours). Rate limit: 5 new anonymous sites per hour per IP. No access control, no keys; data from the page works as normal.
+
+Always tell the human both things: the url, and that it expires in 24 hours unless they claim it. To keep it, the human opens the claim link, signs in (Google or emailed link) and presses Claim. The claim link is a secret: show it only to the human, never log or commit it. Or sign in with the CLI and publish again from the same folder: the leftover anonymous site is claimed into the account automatically.
+
+    omee login you@example.com && omee publish ./folder     # claims the earlier anonymous site, makes it permanent
+
+Anonymous publishing over curl (no Node):
+
+    curl -sS -X POST ${scheme}://${api}/v1/anonymous/sites
+    # -> {"slug":"calm-jade-otter","url":"...","claimToken":"omee_anon_...","claimUrl":"...","expiresAt":1767323045,"limits":{"quotaBytes":2097152,"ttlHours":24}}
+    # then PUT files and POST finalize exactly as in the REST section below, using "Authorization: Bearer <claimToken>" and the slug above
+    # (the token works for that one site only, and only until it is claimed or expires)
+    curl -sS -X POST ${scheme}://${api}/v1/sites/calm-jade-otter/claim -H "Authorization: Bearer $OMEE_KEY" -H 'content-type: application/json' -d '{"claimToken":"omee_anon_..."}'   # claim into your account
 
 ## Sign in (once)
 
@@ -166,6 +190,8 @@ List every file of the site in the manifest (it is the whole site; max 200 files
 
 Other calls (same bearer key):
 
+    POST   /v1/anonymous/sites                 no auth: create a 24-hour anonymous site (see above)
+    POST   /v1/sites/{slug}/claim              {"claimToken":"omee_anon_..."} move an anonymous site into my account, permanent
     GET    /v1/whoami                          who am I
     GET    /v1/usage                           storage used and left
     GET    /v1/sites                           my sites

@@ -23,4 +23,10 @@ export interface Env {
   MAX_KEYS_PER_USER?: string;
   /** Max bytes of live files one email may keep across all its sites. Default 5 MiB. */
   ACCOUNT_QUOTA_BYTES?: string;
+  /** Max bytes one anonymous (unclaimed) site may hold. Default 2 MiB. */
+  ANON_QUOTA_BYTES?: string;
+  /** Anonymous sites one IP may create per hour. Default 5. */
+  ANON_CREATES_PER_HOUR?: string;
+  /** Ceiling on unclaimed anonymous sites alive at once, across everyone. Default 2000. */
+  ANON_MAX_LIVE?: string;
 }

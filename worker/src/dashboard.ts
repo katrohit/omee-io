@@ -25,7 +25,7 @@ import { escapeHtml } from "./email";
 import { resolveAccountReturn } from "./redirects";
 import type { Result } from "./result";
 import { ID_RE } from "./rules";
-import { createKey, deleteSite, EMAIL_RE, createSite, listKeys, publishHtml, restoreVersion, revokeKey, setAccess, starterPage } from "./services";
+import { claimSite, siteByClaimToken, createKey, deleteSite, EMAIL_RE, createSite, listKeys, publishHtml, restoreVersion, revokeKey, setAccess, starterPage } from "./services";
 import { getSite, policyOf, type AuthMethod, type Site } from "./site";
 import type { Env } from "./types";
 import { signinOptions } from "./ui";
@@ -233,6 +233,8 @@ async function route(c: Ctx): Promise<Response | null> {
   if (path === "/logout" && method === "POST") return logout(c, false);
   if (path === "/logout-all" && method === "POST") return logout(c, true);
 
+  if (segs[0] === "claim" && segs.length === 2) return method === "GET" ? claimGet(c, segs[1]) : method === "POST" ? claimPost(c, segs[1]) : notFound(c);
+
   if (path === "/connect" && method === "GET") return page(c, "Connect an agent", `<div class="head"><h1>Connect an agent</h1></div>${connectCard(c, "Tell your agent")}`, 200, "connect");
 
   if (segs[0] === "keys") {
@@ -248,7 +250,7 @@ async function route(c: Ctx): Promise<Response | null> {
     const site = await owned(c, slug);
     if (!site) return notFound(c);
     const sub = segs[2] ?? "";
-    if (segs.length === 2 && method === "GET") return overview(c, site, c.url.searchParams.has("published") ? "Published. Your site is live." : null, "ok");
+    if (segs.length === 2 && method === "GET") return overview(c, site, c.url.searchParams.has("published") ? "Published. Your site is live." : c.url.searchParams.has("claimed") ? "Claimed. This site is yours and no longer expires." : null, "ok");
     if (sub === "publish" && segs.length === 3 && method === "POST") return publishPost(c, site);
     if (sub === "open" && segs.length === 3 && method === "GET") return redirect(await ownerSiteHandoffUrl(c.env, site, site.owner_email));
     if (sub === "access" && segs.length === 3) return method === "GET" ? accessGet(c, site) : method === "POST" ? accessPost(c, site) : notFound(c);
@@ -261,6 +263,29 @@ async function route(c: Ctx): Promise<Response | null> {
     if (sub === "data") return dataRoute(c, site, segs.slice(3), method);
   }
   return notFound(c);
+}
+
+// ------------------------------------------------------------------- claim
+
+const claimGone = (c: Ctx): Promise<Response> =>
+  page(c, "Link expired", "<h1>This link has expired</h1><p>Anonymous sites are deleted 24 hours after they are published, and a claim link works once. Publish again to get a new one.</p>", 404);
+
+async function claimGet(c: Ctx, token: string): Promise<Response> {
+  const site = await siteByClaimToken(c.env, token);
+  if (!site) return claimGone(c);
+  const f = await form(c, `/claim/${token}`, `<button class="brand" type="submit">Claim this site</button>`);
+  return page(c, "Claim site", `<h1>Claim ${esc(site.slug)}</h1><p>Sign-in matched <b>${esc(c.session!.email)}</b>. Claiming makes this site yours and keeps it permanently; otherwise it is deleted ${esc(when(site.expires_at))}.</p><p><a href="${esc(siteUrl(c.env, site.slug))}" target="_blank" rel="noopener">Look at it first</a></p>${f}`, 200, "sites");
+}
+
+async function claimPost(c: Ctx, token: string): Promise<Response> {
+  const f = await guardedForm(c, `/claim/${token}`);
+  if (!f) return forbidden(c);
+  const r = await claimSite(c.env, c.session!.email, token);
+  if (!r.ok) {
+    if (r.code === "not_found") return claimGone(c);
+    return page(c, "Could not claim", `<h1>Could not claim this site</h1>${msg(r.message)}`, failStatus(r.code), "sites");
+  }
+  return redirect(`/sites/${encodeURIComponent(r.value.slug)}?claimed=1`, 303);
 }
 
 // ------------------------------------------------------------ login / session

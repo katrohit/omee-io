@@ -65,3 +65,11 @@ export const maxKeysPerUser = (env: Env): number => intOr(env.MAX_KEYS_PER_USER,
 
 /** The only part of ExecutionContext the shared code needs (Hono's context type differs from the global one). */
 export type WaitCtx = { waitUntil(p: Promise<unknown>): void };
+
+/** Placeholder owner of unclaimed anonymous sites. Not a deliverable address; never matches a real login. */
+export const ANON_EMAIL = "anonymous@omee.invalid";
+export const ANON_TTL_SEC = 24 * 3600;
+export const ANON_TOKEN_PREFIX = "omee_anon_";
+export const anonQuotaBytes = (env: Env): number => intOr(env.ANON_QUOTA_BYTES, 2 * 1024 * 1024);
+export const anonCreatesPerHour = (env: Env): number => intOr(env.ANON_CREATES_PER_HOUR, 5);
+export const anonMaxLive = (env: Env): number => intOr(env.ANON_MAX_LIVE, 2000);

@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { hosts, nowSec, siteUrl } from "./config";
+import { ANON_EMAIL, ANON_TOKEN_PREFIX, hosts, nowSec, siteUrl } from "./config";
 import { normalizeUserCode, randomToken, sha256Hex, showUserCode, sixDigitCode, timingSafeEqual, ulid, userCode } from "./crypto";
 import { appDb, errorResponse, handleData } from "./data-routes";
 import { codeEmail, isConsole, pickSender } from "./email";
@@ -13,6 +13,8 @@ import {
   EMAIL_RE,
   VERSIONS_KEPT,
   activate,
+  claimSite,
+  createAnonymousSite,
   createKey,
   createSite,
   deleteSite,
@@ -21,6 +23,7 @@ import {
   liveUsage,
   pruneVersions,
   quotaMessage,
+  quotaFor,
   quotaOf,
   restoreVersion,
   revokeKey,
@@ -38,8 +41,9 @@ const STALE_PENDING_MS = 60 * 60 * 1000;
 const DEVICE_TTL_SEC = 600;
 const DEVICE_INTERVAL_SEC = 5;
 
-type Vars = { email: string };
-const quotaError = (env: Env, elsewhere: number, needed: number) => err("too_large", quotaMessage(env, elsewhere, needed));
+/** `anonSlug` is set when the caller authenticated with an anonymous site's claim token: it may touch that one site only. */
+type Vars = { email: string; anonSlug?: string };
+const quotaError = (env: Env, elsewhere: number, needed: number, email: string) => err("too_large", quotaMessage(env, elsewhere, needed, email));
 const failResp = (f: Fail) => errorResponse(f);
 type C = Context<{ Bindings: Env; Variables: Vars }>;
 
@@ -79,6 +83,7 @@ async function stagedBytes(bucket: R2Bucket, slug: string, uploadId: string, own
 async function ownedSite(c: C, slug: string): Promise<Site | Response> {
   const site = await getSite(c.env, slug);
   if (!site || site.owner_email !== c.get("email")) return err("not_found", "no such site");
+  if (c.get("anonSlug") && c.get("anonSlug") !== slug) return err("not_found", "no such site");
   return site;
 }
 const isResp = (x: unknown): x is Response => x instanceof Response;
@@ -199,11 +204,31 @@ apiApp.post("/v1/auth/device/poll", async (c) => {
   return c.json({ status: "done", apiKey: k.value.apiKey, email: row.email });
 });
 
+// ------------------------------------------------------ anonymous publish
+
+// No account, no key. Returns a site that is deleted in 24 hours unless claimed, plus the claim token.
+apiApp.post("/v1/anonymous/sites", async (c) => {
+  const r = await createAnonymousSite(c.env, clientIp(c.req.raw));
+  return r.ok ? c.json(r.value, 201) : failResp(r);
+});
+
 // -------------------------------------------------------- bearer API key
 
 apiApp.use("/v1/*", async (c, next) => {
   const m = /^Bearer (omee_[A-Za-z0-9_-]{20,100})$/.exec(c.req.header("authorization") ?? "");
   if (!m) return err("forbidden", "missing or invalid API key");
+  if (m[1].startsWith(ANON_TOKEN_PREFIX)) {
+    // A claim token: publish to its own site while unclaimed, nothing else.
+    const hash = await sha256Hex(m[1]);
+    const row = await c.env.DB.prepare("SELECT slug FROM sites WHERE claim_hash = ? AND expires_at > ?").bind(hash, nowSec()).first<{ slug: string }>();
+    if (!row) return err("forbidden", "this anonymous site has expired or was claimed; sign in to manage it");
+    const p = new URL(c.req.url).pathname;
+    const own = `/v1/sites/${row.slug}`;
+    if ((p !== own && !p.startsWith(`${own}/`)) || p === `${own}/access` || p === `${own}/claim`) return err("forbidden", "anonymous sites are public and can only be published to; sign in (omee login) for more");
+    c.set("email", ANON_EMAIL);
+    c.set("anonSlug", row.slug);
+    return next();
+  }
   const hash = await sha256Hex(m[1]);
   const row = await c.env.DB.prepare("SELECT email, key_hash FROM api_keys WHERE key_hash = ? AND revoked_at IS NULL").bind(hash).first<{ email: string; key_hash: string }>();
   if (!row || !timingSafeEqual(row.key_hash, hash)) return err("forbidden", "missing or invalid API key");
@@ -226,6 +251,7 @@ const siteView = (env: Env, s: Site) => ({
   url: siteUrl(env, s.slug),
   mode: s.mode,
   currentVersion: s.current_version,
+  expiresAt: s.expires_at,
   createdAt: s.created_at,
   updatedAt: s.updated_at,
 });
@@ -244,6 +270,14 @@ apiApp.post("/v1/sites", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const r = await createSite(c.env, c.get("email"), typeof body?.slug === "string" ? body.slug : undefined);
   return r.ok ? c.json(r.value, 201) : failResp(r);
+});
+
+// Claim an anonymous site into the signed-in account (real API key). Removes the 24 hour expiry.
+apiApp.post("/v1/sites/:slug/claim", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const token = typeof body?.claimToken === "string" ? body.claimToken : "";
+  const r = await claimSite(c.env, c.get("email"), token, c.req.param("slug"));
+  return r.ok ? c.json({ slug: r.value.slug, url: r.value.url, claimed: true }) : failResp(r);
 });
 
 apiApp.get("/v1/sites/:slug", async (c) => {
@@ -286,7 +320,7 @@ apiApp.put("/v1/sites/:slug/files/*", async (c) => {
   const stagedKey = `sites/${s.slug}/pending/${uploadId}/${path}`;
   const elsewhere = await usedElsewhere(c.env, c.get("email"), s.slug);
   const staged = await stagedBytes(c.env.SITES, s.slug, uploadId, stagedKey);
-  if (elsewhere + staged + bytes.byteLength > quotaOf(c.env)) return quotaError(c.env, elsewhere, staged + bytes.byteLength);
+  if (elsewhere + staged + bytes.byteLength > quotaFor(c.env, c.get("email"))) return quotaError(c.env, elsewhere, staged + bytes.byteLength, c.get("email"));
   const contentType = (c.req.header("content-type") ?? "application/octet-stream").replace(/[\r\n]/g, "");
   const sha256 = await sha256Hex(bytes);
   await c.env.SITES.put(stagedKey, bytes, {
@@ -332,9 +366,9 @@ apiApp.post("/v1/sites/:slug/finalize", async (c) => {
   // Exact storage check for the whole publish (the live version of this site is replaced, not added to).
   const total = files.reduce((a, f) => a + f.size, 0);
   const elsewhere = await usedElsewhere(env, c.get("email"), s.slug);
-  if (elsewhere + total > quotaOf(env)) {
+  if (elsewhere + total > quotaFor(env, c.get("email"))) {
     await deletePrefix(env.SITES, pending);
-    return quotaError(env, elsewhere, total);
+    return quotaError(env, elsewhere, total, c.get("email"));
   }
 
   // Rules manifest: validate before anything becomes live.
