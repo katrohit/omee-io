@@ -167,7 +167,12 @@ if c -b "$DJAR" "$ROOTURL/keys" | grep -q "$KEY"; then die "key shown again on r
 mkdir -p "$TMP/home2"; printf '%s\n' "$KEY" > "$TMP/home2/credentials"; chmod 600 "$TMP/home2/credentials"
 OMEE2="env OMEE_HOME=$TMP/home2 node $ROOT/cli/dist/index.js"
 $OMEE2 whoami | tail -1 | grep -q "email=$D_OWNER" || die "dashboard key does not authenticate"
-pass "API key created in the dashboard, shown once, works for the CLI"
+# OMEE_API_KEY alone is enough (empty OMEE_HOME, no credentials file), and it beats a stale credentials file
+mkdir -p "$TMP/home-env"
+env OMEE_HOME="$TMP/home-env" OMEE_API_KEY="$KEY" node "$ROOT/cli/dist/index.js" whoami | tail -1 | grep -q "email=$D_OWNER" || die "OMEE_API_KEY does not authenticate"
+[ ! -e "$TMP/home-env/credentials" ] || die "OMEE_API_KEY run wrote a credentials file"
+env OMEE_HOME="$TMP/home2" OMEE_API_KEY="omee_invalidinvalidinvalidinvalid" node "$ROOT/cli/dist/index.js" whoami >/dev/null 2>&1 && die "OMEE_API_KEY should take precedence over credentials"
+pass "API key created in the dashboard, shown once, works for the CLI and as OMEE_API_KEY"
 
 # 12. publish into the dashboard-created site, then restrict it to one email
 cp -r examples/rsvp "$TMP/rsvp2"

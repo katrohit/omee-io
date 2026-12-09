@@ -237,6 +237,8 @@ describe("19. API keys page", () => {
     expect(made.status).toBe(201);
     const html = await made.text();
     const key = tokenRe.exec(html)![0];
+    expect(html).toContain(`export OMEE_API_KEY=${key}`);
+    expect(html).toContain(`data-copy="export OMEE_API_KEY=${key}"`);
     expect((await api("/v1/whoami", key)).status).toBe(200);
 
     const list = await (await dash("/keys", cookie)).text();
