@@ -156,6 +156,58 @@ export async function restoreVersion(env: Env, site: Site, versionId: string): P
   return ok({ versionId: v.id, url: siteUrl(env, site.slug) });
 }
 
+export const MAX_PAGE_BYTES = 512 * 1024;
+
+/**
+ * Publishes `html` as the whole site (a single index.html) from the dashboard, as a normal finalized version:
+ * same quota check, activation and pruning as the API publish. Replaces the live version.
+ */
+export async function publishHtml(env: Env, site: Site, html: string): Promise<Result<{ versionId: string; url: string }>> {
+  const bytes = new TextEncoder().encode(html);
+  if (!html.trim()) return fail("invalid", "paste some HTML first");
+  if (bytes.byteLength > MAX_PAGE_BYTES) return fail("too_large", `that page is ${fmtBytes(bytes.byteLength)}; pasted pages can be up to ${fmtBytes(MAX_PAGE_BYTES)}. Publish bigger sites from the command line.`);
+  const elsewhere = await usedElsewhere(env, site.owner_email, site.slug);
+  if (elsewhere + bytes.byteLength > quotaOf(env)) return fail("too_large", quotaMessage(env, elsewhere, bytes.byteLength));
+  const file: ManifestFile = { path: "index.html", size: bytes.byteLength, sha256: await sha256Hex(bytes), contentType: "text/html; charset=utf-8" };
+  const versionId = ulid();
+  await env.SITES.put(`sites/${site.slug}/${versionId}/index.html`, bytes, { httpMetadata: { contentType: file.contentType } });
+  const now = nowSec();
+  await env.DB
+    .prepare("INSERT INTO versions (id, slug, manifest, created_at, finalized_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(versionId, site.slug, JSON.stringify([file]), now, now)
+    .run();
+  await activate(env, site, versionId, {}); // a pasted page has no data rules
+  await pruneVersions(env, site.slug);
+  return ok({ versionId, url: siteUrl(env, site.slug) });
+}
+
+/** The page a site shows until its owner publishes something. Self-contained: no scripts, no external requests. */
+export function starterPage(slug: string): string {
+  const name = slug.replace(/[&<>"']/g, "");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${name}</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:18px/1.6 system-ui,sans-serif;background:#faf8f5;color:#1d1b19}
+main{max-width:32rem;padding:2rem}
+h1{font-size:2rem;margin:0 0 .5rem}
+p{margin:.5rem 0;color:#57524c}
+</style>
+</head>
+<body>
+<main>
+<h1>${name}</h1>
+<p>This site is live and ready for its first page.</p>
+<p>The owner can replace this from the site's page in the omee dashboard.</p>
+</main>
+</body>
+</html>
+`;
+}
+
 // ------------------------------------------------------------------- access
 
 export const AccessInput = z.object({

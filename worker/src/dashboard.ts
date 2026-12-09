@@ -25,7 +25,7 @@ import { escapeHtml } from "./email";
 import { resolveAccountReturn } from "./redirects";
 import type { Result } from "./result";
 import { ID_RE } from "./rules";
-import { createKey, deleteSite, EMAIL_RE, createSite, listKeys, restoreVersion, revokeKey, setAccess } from "./services";
+import { createKey, deleteSite, EMAIL_RE, createSite, listKeys, publishHtml, restoreVersion, revokeKey, setAccess, starterPage } from "./services";
 import { getSite, policyOf, type Site } from "./site";
 import type { Env } from "./types";
 import { signinOptions } from "./ui";
@@ -248,7 +248,8 @@ async function route(c: Ctx): Promise<Response | null> {
     const site = await owned(c, slug);
     if (!site) return notFound(c);
     const sub = segs[2] ?? "";
-    if (segs.length === 2 && method === "GET") return overview(c, site);
+    if (segs.length === 2 && method === "GET") return overview(c, site, c.url.searchParams.has("published") ? "Published. Your site is live." : null, "ok");
+    if (sub === "publish" && segs.length === 3 && method === "POST") return publishPost(c, site);
     if (sub === "open" && segs.length === 3 && method === "GET") return redirect(await ownerSiteHandoffUrl(c.env, site, site.owner_email));
     if (sub === "access" && segs.length === 3) return method === "GET" ? accessGet(c, site) : method === "POST" ? accessPost(c, site) : notFound(c);
     if (sub === "versions") {
@@ -390,10 +391,13 @@ async function sitesPost(c: Ctx): Promise<Response> {
   if (slug && RESERVED_SLUGS.has(slug)) return sitesPage(c, "That name is reserved.", 400, slug);
   const r = await createSite(c.env, c.session!.email, slug || undefined);
   if (!r.ok) return sitesPage(c, r.message, failStatus(r.code), slug);
+  // Give the new site something real to show; the owner replaces it from the overview. Best effort: the site exists either way.
+  const created = await getSite(c.env, r.value.slug);
+  if (created) await publishHtml(c.env, created, starterPage(r.value.slug)).catch(() => null);
   return redirect(sitePath(encodeURIComponent(r.value.slug)), 303);
 }
 
-async function overview(c: Ctx, site: Site): Promise<Response> {
+async function overview(c: Ctx, site: Site, message: string | null = null, kind: "err" | "ok" = "err", status = 200, draft = ""): Promise<Response> {
   const v = site.current_version
     ? await c.env.DB.prepare("SELECT manifest, created_at FROM versions WHERE id = ?").bind(site.current_version).first<{ manifest: string; created_at: number }>()
     : null;
@@ -406,8 +410,22 @@ async function overview(c: Ctx, site: Site): Promise<Response> {
   const url = siteUrl(c.env, site.slug);
   const restricted = site.mode === "restricted";
   const stats = `<div class="stats"><div class="stat"><div class="k">Access</div><div class="v sm"><span class="pill${restricted ? "" : " ok"}">${restricted ? "Restricted" : "Public"}</span></div></div><div class="stat"><div class="k">Last published</div><div class="v sm">${site.current_version ? esc(when(v?.created_at)) : "never"}</div></div><div class="stat"><div class="k">Files</div><div class="v">${files}</div></div></div>`;
-  const body = `${tabs(site.slug, "")}${stats}<div class="card"><h2>Site address</h2>${copyRow(url, `<a href="${esc(url)}">${esc(url)}</a>`)}${site.current_version ? `<p class="mut">Current version <code>${esc(site.current_version)}</code></p>` : '<p class="mut">Nothing published yet.</p>'}</div><div class="card"><h2>Publish an update</h2><p class="mut">From a terminal, or ask your agent:</p>${copyRow(`omee publish --slug ${site.slug}`)}</div>`;
-  return page(c, site.slug, body, 200, "sites");
+  const paste = await form(
+    c,
+    sitePath(site.slug, "/publish"),
+    `<label for="html">Page HTML</label><textarea id="html" name="html" class="json" spellcheck="false" placeholder="&lt;!doctype html&gt;&#10;&lt;h1&gt;Hello&lt;/h1&gt;" required>${esc(draft)}</textarea><p class="mut">This becomes the whole site, as <code>index.html</code>, and replaces what is live now. The previous version stays under Versions so you can restore it.</p><button class="brand" type="submit">Publish page</button>`,
+  );
+  const body = `${tabs(site.slug, "")}${msg(message, kind)}${stats}<div class="card"><h2>Site address</h2>${copyRow(url, `<a href="${esc(url)}">${esc(url)}</a>`)}${site.current_version ? `<p class="mut">Current version <code>${esc(site.current_version)}</code></p>` : '<p class="mut">Nothing published yet.</p>'}</div><div class="card"><h2>Publish a page</h2><p class="mut">Paste a single page of HTML to put it live. For several files, use a terminal or ask your agent.</p>${paste}</div><div class="card"><h2>Publish from a terminal</h2><p class="mut">From a terminal, or ask your agent:</p>${copyRow(`omee publish --slug ${site.slug}`)}</div>`;
+  return page(c, site.slug, body, status, "sites");
+}
+
+async function publishPost(c: Ctx, site: Site): Promise<Response> {
+  const f = await guardedForm(c, sitePath(site.slug, "/publish"));
+  if (!f) return forbidden(c);
+  const html = f.get("html") ?? "";
+  const r = await publishHtml(c.env, site, html);
+  if (!r.ok) return overview(c, site, r.message, "err", failStatus(r.code), html);
+  return redirect(sitePath(encodeURIComponent(site.slug)) + "?published=1", 303);
 }
 
 // ------------------------------------------------------------------- access
