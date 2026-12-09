@@ -34,10 +34,17 @@ describe("cli distribution", () => {
     expect(t).toContain("© 2026 omee.io – tiny host for agents");
     expect(t).toContain('id="prompt"');
   });
+  it("llms.txt documents a curl-only REST path", async () => {
+    const t = await (await SELF.fetch(`${root}/llms.txt`)).text();
+    expect(t).toContain("No Node? Use curl and the REST API");
+    expect(t).toContain("/v1/auth/verify-code");
+    expect(t).toContain("/v1/sites/my-page/finalize");
+    expect(t).toContain("x-omee-upload");
+  });
   it("home says what the prompt needs and links an example", async () => {
     const t = await (await SELF.fetch(`${root}/`)).text();
     expect(t).toContain("Claude Code, Codex, Cursor");
-    expect(t).toContain("Node 20+");
+    expect(t).not.toContain("Node 20+");
     expect(t).toContain('href="/example"');
     const ex = await SELF.fetch(`${root}/example`);
     expect(ex.status).toBe(200);

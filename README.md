@@ -11,6 +11,7 @@ Invited viewers sign in with Google or an emailed magic link. No passwords. Free
 
 ```bash
 curl -fsSL https://omee.io/install.sh | sh      # single file, needs Node 20+; or: curl -fsSL https://omee.io/omee.mjs | node - <args>
+# no Node? sign-in, site creation and publishing are all plain REST calls: see "No Node? Use curl and the REST API" at https://omee.io/llms.txt
 omee login you@example.com
 omee publish ./site                         # -> url=https://<slug>.omee.io/
 omee access set <slug> --mode restricted --emails friend@example.com

@@ -12,6 +12,7 @@ Hosting for what you build. One command publishes a folder and returns a URL. Pa
 ```bash
 curl -fsSL https://omee.io/install.sh | sh   # installs `omee` to ~/.local/bin, needs Node 20+
 # no install allowed? curl -fsSL https://omee.io/omee.mjs -o omee.mjs; then use `node omee.mjs` for `omee`
+# no Node at all? Use the REST API with curl: https://omee.io/llms.txt, section "No Node? Use curl and the REST API"
 omee whoami                     # already signed in? then skip the rest
 omee login <email>              # emails a 6-digit code
 omee login <email> --code 123456   # after the human reads you the code
