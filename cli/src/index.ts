@@ -303,7 +303,7 @@ async function cmdUsage(): Promise<void> {
 
 const list = (s: string | undefined) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
 
-const METHODS = ["magic", "google"];
+const METHODS = ["magic", "otp", "password", "google"];
 
 async function cmdAccess(a: Args): Promise<void> {
   const [sub, slug] = a.pos;
@@ -318,20 +318,21 @@ async function cmdAccess(a: Args): Promise<void> {
     console.log(summary(r));
   } else if (sub === "set") {
     const methods = list(flag(a, "methods"));
-    if (methods && (!methods.length || methods.some((m) => !METHODS.includes(m)))) throw new CliError("usage", "--methods takes a comma list of: magic, google");
+    if (methods && (!methods.length || methods.some((m) => !METHODS.includes(m)))) throw new CliError("usage", "--methods takes a comma list of: magic, otp, password, google");
+    const password = flag(a, "password");
     let mode = flag(a, "mode");
     let emails = list(flag(a, "emails"));
     let domains = list(flag(a, "domains"));
     if (!mode) {
       // Changing only the sign-in methods: keep mode and lists exactly as they are.
-      if (!methods) throw new CliError("usage", "missing --mode public|restricted (or --methods google,magic)");
+      if (!methods && !password) throw new CliError("usage", "missing --mode public|restricted (or --methods magic,otp,password,google, or --password)");
       const cur = await call("GET", `/v1/sites/${enc(slug)}/access`);
       mode = cur.mode;
       emails ??= cur.allowedEmails;
       domains ??= cur.allowedDomains;
     }
     const r = await call("PATCH", `/v1/sites/${enc(slug)}/access`, {
-      json: { mode, allowedEmails: emails, allowedDomains: domains, methods, notify: a.flags.notify === true },
+      json: { mode, allowedEmails: emails, allowedDomains: domains, methods, password, notify: a.flags.notify === true },
     });
     console.log(`access updated; everyone signed in before this change must sign in again`);
     console.log(summary(r));
@@ -418,8 +419,9 @@ const HELP = `omee: publish folders, control access, store page data
   omee publish [dir=.] [--slug s]
   omee sites
   omee access get <slug>
-  omee access set <slug> --mode public|restricted [--emails a@x.com,b@y.com] [--domains y.com] [--methods google,magic] [--notify]
+  omee access set <slug> --mode public|restricted [--emails a@x.com,b@y.com] [--domains y.com] [--methods magic,otp,password,google] [--password pw] [--notify]
   omee access set <slug> --methods magic                  change only the sign-in methods
+  omee access set <slug> --methods password --password pw   turn on the shared site password (8+ characters)
   omee keys list|create <label>|revoke <id>
   omee data list <slug> <col> [--where '[["f","==",1]]'] [--limit n] [--order field:asc]
   omee data get|set|update|delete <slug> <col> <id> [--json '{...}']

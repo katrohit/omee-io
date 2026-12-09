@@ -3,10 +3,12 @@ import { verifyToken } from "./crypto";
 import type { Policy, Principal, Manifest } from "./rules";
 import type { Env } from "./types";
 
-export type Method = "magic" | "google" | "account";
-export type AuthMethod = "magic" | "google";
-export const AUTH_METHODS: AuthMethod[] = ["magic", "google"];
-export const isMethod = (m: unknown): m is Method => m === "magic" || m === "google" || m === "account";
+export type AuthMethod = "magic" | "otp" | "password" | "google";
+export type Method = AuthMethod | "account";
+export const AUTH_METHODS: AuthMethod[] = ["magic", "otp", "password", "google"];
+/** What a site allowed before otp and password existed; also the fallback for unreadable settings. */
+export const DEFAULT_METHODS: AuthMethod[] = ["magic", "google"];
+export const isMethod = (m: unknown): m is Method => m === "account" || AUTH_METHODS.includes(m as AuthMethod);
 
 export interface Site {
   slug: string;
@@ -15,6 +17,8 @@ export interface Site {
   allowed_emails: string[];
   allowed_domains: string[];
   auth_methods: AuthMethod[];
+  /** True when a shared password is stored. The hash itself is read only by the password gate. */
+  has_password: boolean;
   policy_version: number;
   current_version: string | null;
   rules: Manifest;
@@ -34,7 +38,7 @@ const parseJson = <T>(s: string, fallback: T): T => {
 export function parseMethods(raw: unknown): AuthMethod[] {
   const arr = parseJson<unknown[]>(typeof raw === "string" ? raw : "[]", []);
   const out = AUTH_METHODS.filter((m) => arr.includes(m));
-  return out.length ? out : [...AUTH_METHODS];
+  return out.length ? out : [...DEFAULT_METHODS];
 }
 
 /*
@@ -51,6 +55,7 @@ export async function getSite(env: Env, slug: string): Promise<Site | null> {
     allowed_emails: parseJson<string[]>(r.allowed_emails, []),
     allowed_domains: parseJson<string[]>(r.allowed_domains, []),
     auth_methods: parseMethods(r.auth_methods),
+    has_password: !!r.password_hash,
     policy_version: r.policy_version,
     current_version: r.current_version,
     rules: parseJson<Manifest>(r.rules_json, {}),
@@ -84,6 +89,7 @@ export function canAccess(site: Site, email: string, method: Method): boolean {
   if (!e) return false;
   if (e === site.owner_email) return true;
   if (method === "account") return false; // only the owner may arrive via the dashboard
+  if (method === "password" && !site.has_password) return false;
   return site.auth_methods.includes(method) && isAllowed(site, e);
 }
 

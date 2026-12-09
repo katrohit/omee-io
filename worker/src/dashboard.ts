@@ -26,7 +26,7 @@ import { resolveAccountReturn } from "./redirects";
 import type { Result } from "./result";
 import { ID_RE } from "./rules";
 import { createKey, deleteSite, EMAIL_RE, createSite, listKeys, publishHtml, restoreVersion, revokeKey, setAccess, starterPage } from "./services";
-import { getSite, policyOf, type Site } from "./site";
+import { getSite, policyOf, type AuthMethod, type Site } from "./site";
 import type { Env } from "./types";
 import { signinOptions } from "./ui";
 
@@ -430,7 +430,15 @@ async function publishPost(c: Ctx, site: Site): Promise<Response> {
 
 // ------------------------------------------------------------------- access
 
-async function accessPage(c: Ctx, site: Site, message: string | null = null, kind: "err" | "ok" = "err", status = 200, draft?: { mode: string; emails: string; domains: string; methods: string[] }): Promise<Response> {
+/** The sign-in methods as the page words them, in display order. */
+const METHOD_CHOICES: [AuthMethod, string][] = [
+  ["magic", "Email link"],
+  ["otp", "Email code"],
+  ["password", "Password"],
+  ["google", "Google"],
+];
+
+async function accessPage(c: Ctx, site: Site, message: string | null = null, kind: "err" | "ok" = "err", status = 200, draft?: { mode: string; emails: string; domains: string; methods: string[] }, methodsError: string | null = null, passwordError: string | null = null): Promise<Response> {
   const d = draft ?? { mode: site.mode, emails: site.allowed_emails.join("\n"), domains: site.allowed_domains.join("\n"), methods: site.auth_methods };
   const slugPath = sitePath(site.slug, "/access");
   const f = await form(
@@ -440,7 +448,8 @@ async function accessPage(c: Ctx, site: Site, message: string | null = null, kin
 <label>Owner</label><p class="mut"><b>${esc(site.owner_email)}</b> always has access and cannot be removed.</p>
 <label for="emails">Allowed emails (one per line)</label><textarea id="emails" name="emails" spellcheck="false">${esc(d.emails)}</textarea>
 <label for="domains">Allowed domains (one per line)</label><textarea id="domains" name="domains" spellcheck="false">${esc(d.domains)}</textarea>
-<label>Sign-in methods</label><label class="chk"><input type="checkbox" name="methods" value="magic"${d.methods.includes("magic") ? " checked" : ""}>Email link</label><label class="chk"><input type="checkbox" name="methods" value="google"${d.methods.includes("google") ? " checked" : ""}>Google</label>
+<label>Sign-in methods</label>${METHOD_CHOICES.map(([value, label]) => `<label class="chk"><input type="checkbox" name="methods" value="${value}"${d.methods.includes(value) ? " checked" : ""}>${label}</label>`).join("")}${msg(methodsError)}
+<label for="password">Password${site.has_password ? " (leave blank to keep the current one)" : ""}</label><input id="password" type="password" name="password" autocomplete="new-password" maxlength="200" placeholder="${site.has_password ? "Unchanged" : "At least 8 characters"}"><p class="mut">Used only when Password is ticked. Everyone shares it, and they still need to be on the lists above. Changing it signs everyone out.</p>${msg(passwordError)}
 <label class="chk"><input type="checkbox" name="notify" value="1">Send invite emails to newly added addresses</label>
 <p class="mut">Saving signs everyone out of this site; they sign in again.</p><button type="submit">Save access</button>`,
   );
@@ -456,8 +465,17 @@ async function accessPost(c: Ctx, site: Site): Promise<Response> {
   const emails = lines(f.get("emails"));
   const domains = lines(f.get("domains"));
   const methods = f.all("methods");
-  const r = await setAccess(c.env, c.ctx, site, { mode, allowedEmails: emails, allowedDomains: domains, methods, notify: f.has("notify") });
-  if (!r.ok) return accessPage(c, site, r.message, "err", failStatus(r.code), { mode, emails: emails.join("\n"), domains: domains.join("\n"), methods });
+  const password = f.get("password") ?? "";
+  const draft = { mode, emails: emails.join("\n"), domains: domains.join("\n"), methods };
+  if (!METHOD_CHOICES.some(([m]) => methods.includes(m))) {
+    return accessPage(c, site, null, "err", 400, draft, "Choose at least one sign-in method: Email link, Email code, Password or Google.");
+  }
+  if (methods.includes("password")) {
+    if (!password && !site.has_password) return accessPage(c, site, null, "err", 400, draft, null, "Type a password to turn on password sign-in.");
+    if (password && (password.length < 8 || password.length > 200)) return accessPage(c, site, null, "err", 400, draft, null, "The password must be between 8 and 200 characters.");
+  }
+  const r = await setAccess(c.env, c.ctx, site, { mode, allowedEmails: emails, allowedDomains: domains, methods, password: password || undefined, notify: f.has("notify") });
+  if (!r.ok) return accessPage(c, site, r.message, "err", failStatus(r.code), draft);
   return redirect(`${sitePath(encodeURIComponent(site.slug), "/access")}?saved=1`, 303);
 }
 

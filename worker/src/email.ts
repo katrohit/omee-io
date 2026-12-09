@@ -69,6 +69,16 @@ export function codeEmail(code: string): Omit<Message, "to"> {
   };
 }
 
+/** Viewer sign-in code for a site (the `otp` method). */
+export function otpEmail(opts: { label: string; code: string; minutes: number }): Omit<Message, "to"> {
+  const { label, code, minutes } = opts;
+  return {
+    subject: `Your code for ${label}: ${code}`,
+    text: `Your sign-in code for ${label} is ${code}\n\nIt expires in ${minutes} minutes. Ignore this email if you did not ask for it.`,
+    html: `<p>Your sign-in code for <b>${escapeHtml(label)}</b> is <b style="font-size:1.4em;letter-spacing:.1em">${escapeHtml(code)}</b></p><p>It expires in ${minutes} minutes. Ignore this email if you did not ask for it.</p>`,
+  };
+}
+
 /** Sent to ADMIN_EMAIL when a brand-new account is created. Contains no keys, codes or links. */
 export function signupNotifyEmail(email: string, when: Date): Omit<Message, "to"> {
   const at = when.toISOString();

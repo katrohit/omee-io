@@ -37,10 +37,12 @@ omee access set <slug> --mode restricted --emails a@x.com,b@y.com
 omee access set <slug> --mode restricted --domains example.com      # everyone at a domain
 omee access get <slug>                                              # shows mode, emails, domains and methods
 omee access set <slug> --mode public                                # open it again
-omee access set <slug> --methods magic                              # turn Google sign-in off (also: --methods google, or google,magic)
+omee access set <slug> --methods magic                              # turn Google sign-in off (also: google, otp, password, or a list like magic,otp)
+omee access set <slug> --methods password --password 'a long shared phrase'   # one shared password for the site
 ```
 
-- Visitors sign in with **Google** or an emailed link; both are on by default. No passwords. An invited person only needs a Google account whose email is on the allowlist (or in an allowed domain).
+- Methods: **magic** (emailed link), **otp** (emailed 6-digit code), **password** (one shared password), **google**. `magic` and `google` are on by default. An invited person only needs an email on the allowlist (or in an allowed domain), plus a Google account for Google.
+- **password** is one shared password for everyone on the site (8 to 200 characters). Viewers still enter their email and must be on the lists. It is needed to turn the method on; omit `--password` later to keep it, change it by passing a new one (that signs everyone out). Turning `password` off deletes it. **Ask the human what the password should be, and never print it back or commit it.**
 - `--methods` changes only how people may sign in; mode and the lists stay as they are. At least one method must stay on, and the owner can always sign in.
 - `access set` **replaces** the lists, so include everyone who should keep access. Any change signs everyone out; they sign in again with a fresh link.
 - `--notify` also emails an invite to each newly added address. **Ask the human before using `--notify`**, and before inviting anyone at all.
@@ -73,7 +75,7 @@ Levels per action: `public` (anyone who can reach the page), `viewer` (a signed-
 
 ```js
 // who am I?
-const me = await (await fetch("./.omee/me")).json();   // {email, level: "anonymous"|"viewer"|"owner", method: "magic"|"google"|"account"|null}
+const me = await (await fetch("./.omee/me")).json();   // {email, level: "anonymous"|"viewer"|"owner", method: "magic"|"otp"|"password"|"google"|"account"|null}
 
 // create / read / update / delete
 await fetch("./.omee/data/entries", { method: "POST", headers: { "content-type": "application/json" },

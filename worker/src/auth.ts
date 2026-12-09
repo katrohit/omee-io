@@ -1,15 +1,15 @@
 import { Hono } from "hono";
 import { accountHandoffUrl, ensureUser, siteHandoffUrl } from "./account";
 import { googleEnabled, hosts, nowSec } from "./config";
-import { normalizeUserCode, randomToken, sha256Hex, showUserCode } from "./crypto";
-import { escapeHtml, isConsole, linkEmail, pickSender } from "./email";
+import { hashPassword, hmacB64u, normalizeUserCode, randomToken, sha256Hex, showUserCode, sixDigitCode, timingSafeEqual } from "./crypto";
+import { escapeHtml, isConsole, linkEmail, otpEmail, pickSender } from "./email";
 import { registerOAuth } from "./oauth";
 import { clientIp, hit } from "./ratelimit";
 import { resolveAccountReturn, resolveReturn } from "./redirects";
 import { EMAIL_RE } from "./services";
-import { canAccess, getSite } from "./site";
+import { canAccess, getSite, type Site } from "./site";
 import type { Env } from "./types";
-import { checkEmailPage, errorPage, notFoundPage, page, readBody, signinOptions } from "./ui";
+import { checkEmailPage, codeEntryPage, errorPage, notFoundPage, page, readBody, signinOptions, siteSigninOptions } from "./ui";
 
 export { resolveReturn, resolveAccountReturn } from "./redirects";
 
@@ -56,34 +56,42 @@ export async function issueLink(env: Env, spec: LinkSpec): Promise<string> {
 export async function respondWithLink(
   c: { env: Env; req: { raw: Request; header(n: string): string | undefined }; json(b: unknown): Response; executionCtx: { waitUntil(p: Promise<unknown>): void } },
   work: () => Promise<string | null>,
+  /** `field` names what local dev returns (the link, or the code); `done` is the page shown to browsers. */
+  opts: { field?: "link" | "code"; done?: () => Response } = {},
 ): Promise<Response> {
   const wantsJson = (c.req.header("accept") ?? "").includes("application/json");
   if (wantsJson && hosts(c.env).local && isConsole(c.env)) {
-    const link = await work();
-    return c.json(link ? { ok: true, link } : { ok: true });
+    const secret = await work();
+    return c.json(secret ? { ok: true, [opts.field ?? "link"]: secret } : { ok: true });
   }
   c.executionCtx.waitUntil(work().catch(() => null));
-  return wantsJson ? c.json({ ok: true }) : checkEmailPage();
+  return wantsJson ? c.json({ ok: true }) : (opts.done ?? checkEmailPage)();
 }
 
 // ------------------------------------------------------------------ gate
 
-authApp.get("/access", async (c) => {
-  const env = c.env;
-  const slug = c.req.query("slug") ?? "";
-  const site = await getSite(env, slug);
-  if (!site) return notFoundPage();
-  const ret = resolveReturn(env, slug, c.req.query("return"), site.extra_hosts);
-  const google = googleEnabled(env) && site.auth_methods.includes("google");
-  const magic = site.auth_methods.includes("magic");
-  const options = signinOptions({
-    googleHref: google ? `/oauth/google/start?purpose=site&slug=${encodeURIComponent(slug)}&return=${encodeURIComponent(ret)}` : null,
-    form: magic ? { action: "/access", hidden: { slug, return: ret } } : null,
+function gatePage(env: Env, site: Site, ret: string, error?: string, status = 200): Response {
+  const m = site.auth_methods;
+  const options = siteSigninOptions({
+    googleHref: googleEnabled(env) && m.includes("google") ? `/oauth/google/start?purpose=site&slug=${encodeURIComponent(site.slug)}&return=${encodeURIComponent(ret)}` : null,
+    hidden: { slug: site.slug, return: ret },
+    magic: m.includes("magic"),
+    otp: m.includes("otp"),
+    password: m.includes("password") && site.has_password,
+    error,
   });
   return page(
-    `Sign in to ${slug}`,
-    `<h1>Sign in to ${escapeHtml(slug)}</h1>${options || "<p>Sign-in is not available for this page right now.</p>"}`,
+    `Sign in to ${site.slug}`,
+    `<h1>Sign in to ${escapeHtml(site.slug)}</h1>${options || "<p>Sign-in is not available for this page right now.</p>"}`,
+    status,
+    false, // the password form's success redirect leads to the site host, which form-action 'self' would block
   );
+}
+
+authApp.get("/access", async (c) => {
+  const site = await getSite(c.env, c.req.query("slug") ?? "");
+  if (!site) return notFoundPage();
+  return gatePage(c.env, site, resolveReturn(c.env, site.slug, c.req.query("return"), site.extra_hosts));
 });
 
 authApp.post("/access", async (c) => {
@@ -106,6 +114,103 @@ authApp.post("/access", async (c) => {
       label: slug,
     });
   });
+});
+
+// ------------------------------------------------------- emailed code (otp)
+
+const OTP_TTL_SEC = 10 * 60;
+const OTP_MAX_ATTEMPTS = 5;
+
+const otpHash = (env: Env, slug: string, email: string, code: string): Promise<string> => hmacB64u(env.SESSION_SECRET, `otp\n${slug}\n${email}\n${code}`);
+
+/** Asking for a code: same page whether or not the address may enter, and the same limits as links. */
+authApp.post("/access/code", async (c) => {
+  const env = c.env;
+  const body = await readBody(c);
+  const slug = body.slug ?? "";
+  const email = (body.email ?? "").trim().toLowerCase();
+  const limitsOk = await linkLimitsOk(env, c.req.raw, email);
+  const site = await getSite(env, slug);
+  const ret = site ? resolveReturn(env, slug, body.return, site.extra_hosts) : "";
+  return respondWithLink(
+    c,
+    async () => {
+      if (!limitsOk || !site || !canAccess(site, email, "otp")) return null;
+      const code = sixDigitCode();
+      // One live code per (site, address): a new request replaces the old one and resets the attempts.
+      await env.DB
+        .prepare("INSERT OR REPLACE INTO otp_codes (slug, email, code_hash, attempts, expires_at) VALUES (?, ?, ?, 0, ?)")
+        .bind(slug, email, await otpHash(env, slug, email, code), nowSec() + OTP_TTL_SEC)
+        .run();
+      await pickSender(env).send({ to: email, ...otpEmail({ label: slug, code, minutes: OTP_TTL_SEC / 60 }) });
+      return code;
+    },
+    { field: "code", done: () => codeEntryPage({ slug, email, ret }) },
+  );
+});
+
+authApp.post("/access/code/verify", async (c) => {
+  const env = c.env;
+  const body = await readBody(c);
+  const slug = body.slug ?? "";
+  const email = (body.email ?? "").trim().toLowerCase();
+  const code = (body.code ?? "").trim();
+  const site = await getSite(env, slug);
+  const ret = site ? resolveReturn(env, slug, body.return, site.extra_hosts) : "";
+  const wantsJson = (c.req.header("accept") ?? "").includes("application/json");
+  const bad = () =>
+    wantsJson ? c.json({ ok: false }, 400) : codeEntryPage({ slug, email, ret, error: "That code is wrong or has expired. Check it and try again, or go back and ask for a new one.", status: 400 });
+
+  const within = (await hit(env.DB, `otp:v:${slug}:${email}`, 20, 3600)) && (await hit(env.DB, `otp:ip:${clientIp(c.req.raw)}`, 60, 3600));
+  if (!within || !site || !/^\d{6}$/.test(code) || !canAccess(site, email, "otp")) return bad();
+
+  // Every guess spends an attempt first, so a leaked race cannot give a sixth try.
+  const spent = await env.DB
+    .prepare("UPDATE otp_codes SET attempts = attempts + 1 WHERE slug = ? AND email = ? AND expires_at > ? AND attempts < ?")
+    .bind(slug, email, nowSec(), OTP_MAX_ATTEMPTS)
+    .run();
+  if (spent.meta.changes !== 1) return bad();
+  // A right code is consumed in the same statement that checks it: single use.
+  const used = await env.DB
+    .prepare("DELETE FROM otp_codes WHERE slug = ? AND email = ? AND code_hash = ? AND expires_at > ?")
+    .bind(slug, email, await otpHash(env, slug, email, code), nowSec())
+    .run();
+  if (used.meta.changes !== 1) return bad();
+
+  const to = await siteHandoffUrl(env, site, email, "otp", ret);
+  return wantsJson ? c.json({ ok: true, handoff: to }) : new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+});
+
+// ------------------------------------------------------------ password
+
+/** A fixed salt for the comparison done when no real hash applies, so timing does not reveal why a try failed. */
+const DUMMY_SALT = "AAAAAAAAAAAAAAAAAAAAAA";
+
+authApp.post("/access/password", async (c) => {
+  const env = c.env;
+  const body = await readBody(c);
+  const slug = body.slug ?? "";
+  const email = (body.email ?? "").trim().toLowerCase();
+  const password = body.password ?? "";
+  const site = await getSite(env, slug);
+  const ret = site ? resolveReturn(env, slug, body.return, site.extra_hosts) : "";
+  const wantsJson = (c.req.header("accept") ?? "").includes("application/json");
+  const bad = (msg = "That email or password is not right.", status = 401) =>
+    wantsJson ? c.json({ ok: false }, status as 401) : site ? gatePage(env, site, ret, msg, status) : notFoundPage();
+
+  const within =
+    (await hit(env.DB, `pw:email:${slug}:${email}`, 10, 900)) && (await hit(env.DB, `pw:ip:${clientIp(c.req.raw)}`, 30, 900)) && email.length <= 254 && password.length <= 200;
+  if (!within) return bad("Too many attempts. Wait a few minutes and try again.", 429);
+  if (!site) return bad();
+
+  const row = await env.DB.prepare("SELECT password_hash, password_salt FROM sites WHERE slug = ?").bind(slug).first<{ password_hash: string | null; password_salt: string | null }>();
+  // Always hash, so a missing password or a wrong email costs the same time as a wrong password.
+  const got = await hashPassword(password, row?.password_salt ?? DUMMY_SALT);
+  const good = !!row?.password_hash && timingSafeEqual(got, row.password_hash);
+  if (!good || !canAccess(site, email, "password")) return bad();
+
+  const to = await siteHandoffUrl(env, site, email, "password", ret);
+  return wantsJson ? c.json({ ok: true, handoff: to }) : new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
 });
 
 // ------------------------------------------------------------ verify page

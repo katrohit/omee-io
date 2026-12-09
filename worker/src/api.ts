@@ -416,6 +416,7 @@ const accessView = (s: Site) => ({
   allowedEmails: s.allowed_emails,
   allowedDomains: s.allowed_domains,
   methods: s.auth_methods,
+  hasPassword: s.has_password,
   policyVersion: s.policy_version,
 });
 

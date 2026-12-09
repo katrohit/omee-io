@@ -10,7 +10,7 @@ export interface Principal {
   /** True only for the control plane (API key): the owner administering their own data. Skips rules and rate limits. */
   admin?: boolean;
   /** How the principal proved their email. Informational only; never used for authorization here. */
-  method?: "magic" | "google" | "account" | null;
+  method?: "magic" | "otp" | "password" | "google" | "account" | null;
 }
 
 const COLLECTION_NAME = /^[a-z][a-z0-9_]{0,63}$/;

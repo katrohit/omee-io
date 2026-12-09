@@ -134,12 +134,44 @@ describe("15. access tab", () => {
     const before = await pv(o.slug);
     const noMethods = await post(path, o.cookie, [["mode", "restricted"], ["emails", ""]]);
     expect(noMethods.status).toBe(400);
-    expect(await noMethods.text()).toContain("at least one");
+    const noMethodsHtml = await noMethods.text();
+    expect(noMethodsHtml).toContain("Choose at least one sign-in method: Email link, Email code, Password or Google.");
+    expect(noMethodsHtml).not.toContain("magic, google");
     const badEmail = await post(path, o.cookie, [["mode", "restricted"], ["emails", "not-an-email"], ["methods", "magic"]]);
     expect(badEmail.status).toBe(400);
     const badMode = await post(path, o.cookie, [["mode", "bogus"], ["methods", "magic"]]);
     expect(badMode.status).toBe(400);
     expect(await pv(o.slug)).toBe(before);
+  });
+
+  it("offers all four sign-in methods and sets the site password from the form, never showing it back", async () => {
+    const o = await ownerWithSite();
+    const path = `/sites/${o.slug}/access`;
+    const html = await (await dash(path, o.cookie)).text();
+    for (const label of ["Email link", "Email code", "Password", "Google"]) expect(html).toContain(label);
+
+    const before = await pv(o.slug);
+    const noPw = await post(path, o.cookie, [["mode", "restricted"], ["emails", ""], ["methods", "password"]]);
+    expect(noPw.status).toBe(400);
+    expect(await noPw.text()).toContain("Type a password to turn on password sign-in.");
+    const short = await post(path, o.cookie, [["mode", "restricted"], ["emails", ""], ["methods", "password"], ["password", "short"]]);
+    expect(short.status).toBe(400);
+    expect(await short.text()).toContain("between 8 and 200 characters");
+    expect(await pv(o.slug)).toBe(before);
+
+    const secret = "a long shared passphrase";
+    const ok = await post(path, o.cookie, [["mode", "restricted"], ["emails", ""], ["methods", "otp"], ["methods", "password"], ["password", secret]]);
+    expect(ok.status).toBe(303);
+    const view = (await (await api(`/v1/sites/${o.slug}/access`, o.key)).json()) as any;
+    expect(view.methods).toEqual(["otp", "password"]);
+    expect(view.hasPassword).toBe(true);
+    const after = await (await dash(path, o.cookie)).text();
+    expect(after).not.toContain(secret);
+    expect(after).toContain("leave blank to keep the current one");
+
+    // Saving again with the box left blank keeps the password.
+    expect((await post(path, o.cookie, [["mode", "restricted"], ["emails", ""], ["methods", "password"]])).status).toBe(303);
+    expect(((await (await api(`/v1/sites/${o.slug}/access`, o.key)).json()) as any).hasPassword).toBe(true);
   });
 
   it("invite emails go only to newly added addresses when asked", async () => {
