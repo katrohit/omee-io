@@ -634,8 +634,9 @@ async function keysPage(c: Ctx, opts: { message?: string | null; status?: number
         )
       ).join("")}</tbody></table></div>`
     : '<div class="empty"><b>No keys yet</b>Create one below to publish from the command line or an agent.</div>';
+  const cmd = opts.fresh ? `export OMEE_API_KEY=${opts.fresh.apiKey}` : "";
   const fresh = opts.fresh
-    ? `<div class="msg ok" role="status"><b>New key “${esc(opts.fresh.label)}”.</b> Copy it now. It is shown once and cannot be recovered.<div class="key">${esc(opts.fresh.apiKey)}</div><button class="brand sm" type="button" data-copy="${esc(opts.fresh.apiKey)}">Copy</button></div>`
+    ? `<div class="msg ok" role="status"><b>New key “${esc(opts.fresh.label)}”.</b> Copy it now. It is shown once and cannot be recovered.<div class="key">${esc(opts.fresh.apiKey)}</div><button class="brand sm" type="button" data-copy="${esc(opts.fresh.apiKey)}">Copy key</button><p>To use it in CI or a sandboxed agent, set it in the environment; the CLI then needs no <code>omee login</code>:</p><div class="key">${esc(cmd)}</div><button class="brand sm" type="button" data-copy="${esc(cmd)}">Copy command</button></div>`
     : "";
   const create = await form(c, "/keys", `<label for="label">Label</label><input id="label" type="text" name="label" maxlength="40" required placeholder="laptop"><button class="brand" type="submit">Create key</button>`);
   return page(c, "API keys", `<div class="head"><div><h1>API keys</h1><p class="mut">Keys let the command line and agents publish as you. Never share them.</p></div></div>${fresh}${msg(opts.message)}${rows}<div class="card"><h2>New key</h2>${create}</div>`, opts.status ?? 200, "keys");

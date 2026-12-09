@@ -25,6 +25,8 @@ Two kinds of sign-in, both proving a verified, lowercased email (Google and the 
 
 `omee login --web` lets an agent on a remote box get an API key while a person signs in in any browser.
 
+For CI or a sandboxed agent, skip login: create a key at `omee.io/keys` (or `omee keys create <label>`) and set `OMEE_API_KEY=omee_...` in the environment. The CLI uses it in preference to `~/.omee/credentials`. Keep it in your secret store, never in the repo.
+
 Google is optional: with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` unset there is no Google button and `/oauth/google/*` is 404. Setup: [scripts/google-setup.md](scripts/google-setup.md). For local development Google only allows `http://localhost` redirects, so set `GOOGLE_MOCK=1` in `worker/.dev.vars`: a mock provider (only honoured when `ROOT_DOMAIN` is a localhost host) replaces the redirect to Google with a plain page where you type an email and tick "Verified".
 
 ### Signing out of a site

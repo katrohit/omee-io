@@ -18,7 +18,7 @@ omee login <email> --code 123456   # after the human reads you the code
 omee login --web                # on a remote box: prints a URL and code; the human signs in (Google or email link) in any browser
 ```
 
-Ask the human for the code from their email, or use `omee login --web` when you run somewhere the human can't read your terminal and a browser is available elsewhere. Credentials are stored in `~/.omee/credentials`. **Never print, log or paste the API key.**
+Ask the human for the code from their email, or use `omee login --web` when you run somewhere the human can't read your terminal and a browser is available elsewhere. Credentials are stored in `~/.omee/credentials`. If the environment already provides `OMEE_API_KEY` (CI, sandboxes, a key the human made at omee.io/keys), skip login: the CLI uses that variable in preference to the file. **Never print, log or paste the API key.**
 
 ## Publish
 
