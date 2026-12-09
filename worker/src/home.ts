@@ -1,6 +1,6 @@
 import { hosts } from "./config";
 import { CLI_SOURCE } from "./generated/cli-source";
-import { abuseHtml, privacyHtml, securityTxt, termsHtml } from "./legal";
+import { abuseHtml, exampleHtml, privacyHtml, securityTxt, termsHtml } from "./legal";
 import type { Env } from "./types";
 
 const html = (root: string, scheme: string) => `<!doctype html>
@@ -28,6 +28,7 @@ button svg{width:1em;height:1em;vertical-align:-.12em;margin-right:.45em}
 <h2>Tell your agent</h2>
 <pre><code id="prompt">Read ${scheme}://${root}/llms.txt, then publish what you just made to omee and send me the link.</code></pre>
 <button id="copy" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span id="copylabel">Copy prompt for agent</span></button>
+<p class="muted">Works with coding agents like Claude Code, Codex, Cursor and similar. Needs Node 20+. <a href="/example">See an example page</a>.</p>
 
 <h2>What you get</h2>
 <ul>
@@ -157,6 +158,9 @@ export function handleHome(req: Request, env: Env): Response {
   }
   if (url.pathname === "/.well-known/security.txt") {
     return new Response(securityTxt(h.root, h.scheme), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
+  }
+  if (url.pathname === "/example") {
+    return new Response(exampleHtml(), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
   }
   if (url.pathname === "/llms.txt") {
     return new Response(llms(h.root, h.scheme), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
