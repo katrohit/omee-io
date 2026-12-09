@@ -70,7 +70,7 @@ const redirect = (to: string, status = 302, extra: Record<string, string> = {}):
 const when = (sec: number | null | undefined): string => (sec ? `${new Date(sec * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC` : "never");
 const whenMs = (ms: number): string => when(Math.floor(ms / 1000));
 
-type Nav = "sites" | "keys" | null;
+type Nav = "sites" | "keys" | "connect" | null;
 
 const SIDE_SITES = 25;
 const SIDE_KEYS = 8;
@@ -96,6 +96,7 @@ async function sidebar(c: Ctx, nav: Nav): Promise<string> {
   return `<aside class="side" id="sidebar" aria-label="Dashboard"><a class="brand" href="/sites"><span class="logo" aria-hidden="true">o</span>omee</a><nav aria-label="Main">
 <details data-k="sites"${sitesOpen ? " open" : ""}><summary${nav === "sites" && !c.cur ? ' class="on"' : ""}><a href="/sites">Sites</a><span class="count">${sites.results.length}</span></summary><ul>${siteItems || '<li><span class="mut n">No sites yet</span></li>'}</ul>${siteMore}</details>
 <details data-k="keys"${nav === "keys" ? " open" : ""}><summary${nav === "keys" ? ' class="on"' : ""}><a href="/keys"${nav === "keys" ? ' aria-current="page"' : ""}>API keys</a><span class="count">${active.length}</span></summary><ul>${keyItems || '<li><span class="mut n">No active keys</span></li>'}</ul><a class="more" href="/keys">Manage keys</a></details>
+<a class="navlink${nav === "connect" ? " on" : ""}" href="/connect"${nav === "connect" ? ' aria-current="page"' : ""}>Connect an agent</a>
 </nav><div class="me"><span>${esc(s.email)}</span>${await form(c, "/logout", '<button class="alt sm" type="submit">Sign out</button>', "inline")}</div></aside>`;
 }
 
@@ -232,6 +233,8 @@ async function route(c: Ctx): Promise<Response | null> {
   if (path === "/logout" && method === "POST") return logout(c, false);
   if (path === "/logout-all" && method === "POST") return logout(c, true);
 
+  if (path === "/connect" && method === "GET") return page(c, "Connect an agent", `<div class="head"><h1>Connect an agent</h1></div>${connectCard(c, "Tell your agent")}`, 200, "connect");
+
   if (segs[0] === "keys") {
     if (segs.length === 1 && method === "GET") return keysGet(c);
     if (segs.length === 1 && method === "POST") return keysPost(c);
@@ -346,12 +349,12 @@ async function sitesList(c: Ctx): Promise<SiteRow[]> {
   return out;
 }
 
-/** Empty state: everything needed to publish the first site, in the page (the landing page is not reachable once signed in). */
-function firstSite(c: Ctx): string {
+/** The prompt, install line and docs link, shown on the empty sites state and at /connect (the landing page is not reachable once signed in). */
+function connectCard(c: Ctx, heading: string): string {
   const h = hosts(c.env);
   const root = `${h.scheme}://${h.root}`;
   const prompt = `Read ${root}/llms.txt, then publish what you just made to omee and send me the link.`;
-  return `<div class="card onboard"><h2>Publish your first site</h2><p class="mut">Tell your agent:</p>${copyRow(prompt, `<code>${esc(prompt)}</code>`, "Copy prompt")}<p class="mut">No agent handy? Install the CLI (needs Node 20+), then run <code>omee publish ./folder</code>:</p>${copyRow(`curl -fsSL ${root}/install.sh | sh`)}<p class="mut">Agents: full instructions are at <a href="/llms.txt">/llms.txt</a>. You can also create an empty site below.</p></div>`;
+  return `<div class="card onboard"><h2>${heading}</h2><p class="mut">Tell your agent:</p>${copyRow(prompt, `<code>${esc(prompt)}</code>`, "Copy prompt")}<p class="mut">No agent handy? Install the CLI (needs Node 20+), then run <code>omee publish ./folder</code>:</p>${copyRow(`curl -fsSL ${root}/install.sh | sh`)}<p class="mut">Agents: full instructions are at <a href="/llms.txt">/llms.txt</a>.</p></div>`;
 }
 
 async function sitesPage(c: Ctx, message: string | null = null, status = 200, slugValue = ""): Promise<Response> {
@@ -364,7 +367,7 @@ async function sitesPage(c: Ctx, message: string | null = null, status = 200, sl
           return `<a class="card site" href="${esc(sitePath(encodeURIComponent(site.slug)))}"><div class="t"><span>${esc(site.slug)}</span><span class="pill${restricted ? "" : " ok"}">${restricted ? "Restricted" : "Public"}</span></div><div class="m">${site.current_version ? `Published ${esc(when(published))}` : "Nothing published yet"}</div><div class="m">${docs} doc${docs === 1 ? "" : "s"}${restricted ? ` · ${allowed} allowed` : ""}</div></a>`;
         })
         .join("")}</div>`
-    : firstSite(c);
+    : connectCard(c, "Publish your first site");
   const totalDocs = rows.reduce((a, r) => a + r.docs, 0);
   const live = rows.filter((r) => r.site.current_version).length;
   const stats = rows.length

@@ -14,7 +14,8 @@ The same email by Google or by link is the same account. There is no linking ste
 |---|---|
 | `/` | signed out: landing with "Sign in"; signed in: redirects to `/sites` |
 | `/login`, `/session`, `/logout`, `/logout-all` | sign in, receive the handoff, sign out |
-| `/sites` | your sites and a "New site" form; with no sites yet, a "Publish your first site" card with the copy-prompt for your agent, the install line and a link to `/llms.txt` |
+| `/sites` | your sites and a "New site" form; with no sites yet, a "Publish your first site" card (the `/connect` content) |
+| `/connect` | "Connect an agent": the copy-prompt for your agent, the install line and a link to `/llms.txt`; linked from the sidebar |
 | `/sites/{slug}` | overview with tabs: Overview, Access, Data, Versions, Settings |
 | `/sites/{slug}/open` | open the site as yourself, without signing in again |
 | `/keys` | API keys: list, create, revoke |

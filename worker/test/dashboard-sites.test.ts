@@ -324,6 +324,11 @@ describe("pages", () => {
     expect(empty).toContain("/install.sh | sh");
     expect(empty).toContain('href="/llms.txt"');
     expect(html).not.toContain("Publish your first site");
+    expect(html).toContain('href="/connect"');
+    const connect = await (await dash("/connect", o.cookie)).text();
+    expect(connect).toContain("Connect an agent");
+    expect(connect).toContain("/install.sh | sh");
+    expect(connect).toContain("/llms.txt, then publish what you just made");
   });
 });
 
