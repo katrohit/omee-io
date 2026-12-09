@@ -21,7 +21,7 @@ omee access set <slug> --mode restricted --emails friend@example.com
 Two kinds of sign-in, both proving a verified, lowercased email (Google and the emailed link are the same principal):
 
 - **Viewer gate** (`auth.omee.io/access?slug=`): "Continue with Google" and an email form. Allowed: the owner, `allowedEmails`, `allowedDomains`, and only by a method in the site's `methods`.
-- **Owner login** (`omee.io/login`): anyone with a verified email; the first sign-in creates the account. Then manage sites in a browser at `https://omee.io` (sites, access, data, versions, API keys, delete). See [docs/dashboard.md](docs/dashboard.md).
+- **Owner login** (`omee.io/login`): anyone with a verified email; the first sign-in creates the account. Then manage sites in a browser at `https://omee.io` (sites, paste-in-a-page publishing, access, data, versions, API keys, delete). See [docs/dashboard.md](docs/dashboard.md).
 
 `omee login --web` lets an agent on a remote box get an API key while a person signs in in any browser.
 
