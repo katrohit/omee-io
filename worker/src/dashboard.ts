@@ -17,7 +17,7 @@ import {
   type AccountSession,
 } from "./account";
 import { issueLink, linkLimitsOk, respondWithLink } from "./auth";
-import { RESERVED_SLUGS, authOrigin, googleEnabled, siteUrl } from "./config";
+import { RESERVED_SLUGS, authOrigin, googleEnabled, hosts, siteUrl } from "./config";
 import { serveAsset } from "./assets";
 import { appDb } from "./data-routes";
 import type { CallCtx, DocRecord } from "./app-do";
@@ -183,7 +183,7 @@ function tabs(slug: string, active: string): string {
   return `<p class="crumb"><a href="/sites">Sites</a> / ${esc(slug)}</p><div class="head"><h1>${esc(slug)}</h1><div class="row"><a class="btn alt sm" href="${base}/open">Open as owner</a></div></div><nav class="tabs" aria-label="Site sections">${TABS.map(([p, label]) => `<a href="${base}${p ? `/${p}` : ""}"${p === active ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}</nav>`;
 }
 
-const copyRow = (value: string, inner?: string): string => `<div class="copyrow">${inner ?? `<code>${esc(value)}</code>`}<button class="alt sm" type="button" data-copy="${esc(value)}">Copy</button></div>`;
+const copyRow = (value: string, inner?: string, label = "Copy"): string => `<div class="copyrow">${inner ?? `<code>${esc(value)}</code>`}<button class="alt sm" type="button" data-copy="${esc(value)}">${label}</button></div>`;
 
 const sitePath = (slug: string, rest = ""): string => `/sites/${slug}${rest}`;
 
@@ -346,6 +346,14 @@ async function sitesList(c: Ctx): Promise<SiteRow[]> {
   return out;
 }
 
+/** Empty state: everything needed to publish the first site, in the page (the landing page is not reachable once signed in). */
+function firstSite(c: Ctx): string {
+  const h = hosts(c.env);
+  const root = `${h.scheme}://${h.root}`;
+  const prompt = `Read ${root}/llms.txt, then publish what you just made to omee and send me the link.`;
+  return `<div class="card onboard"><h2>Publish your first site</h2><p class="mut">Tell your agent:</p>${copyRow(prompt, `<code>${esc(prompt)}</code>`, "Copy prompt")}<p class="mut">No agent handy? Install the CLI (needs Node 20+), then run <code>omee publish ./folder</code>:</p>${copyRow(`curl -fsSL ${root}/install.sh | sh`)}<p class="mut">Agents: full instructions are at <a href="/llms.txt">/llms.txt</a>. You can also create an empty site below.</p></div>`;
+}
+
 async function sitesPage(c: Ctx, message: string | null = null, status = 200, slugValue = ""): Promise<Response> {
   const rows = await sitesList(c);
   const cards = rows.length
@@ -356,7 +364,7 @@ async function sitesPage(c: Ctx, message: string | null = null, status = 200, sl
           return `<a class="card site" href="${esc(sitePath(encodeURIComponent(site.slug)))}"><div class="t"><span>${esc(site.slug)}</span><span class="pill${restricted ? "" : " ok"}">${restricted ? "Restricted" : "Public"}</span></div><div class="m">${site.current_version ? `Published ${esc(when(published))}` : "Nothing published yet"}</div><div class="m">${docs} doc${docs === 1 ? "" : "s"}${restricted ? ` · ${allowed} allowed` : ""}</div></a>`;
         })
         .join("")}</div>`
-    : `<div class="empty"><b>No sites yet</b>Ask your agent to publish something, or run <code>omee publish ./folder</code> in a terminal. You can also create an empty site below.</div>`;
+    : firstSite(c);
   const totalDocs = rows.reduce((a, r) => a + r.docs, 0);
   const live = rows.filter((r) => r.site.current_version).length;
   const stats = rows.length
