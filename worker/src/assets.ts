@@ -24,6 +24,9 @@ a{color:inherit}
 .side li a span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .side li a[aria-current]{background:var(--brand-soft);color:var(--brand);font-weight:600}
 .side summary.on{color:var(--brand)}
+.side .navlink{display:block;margin:.15rem 0;padding:.45rem .6rem;border-radius:8px;font-weight:600;text-decoration:none}
+.side .navlink:hover{background:var(--card)}
+.side .navlink.on{color:var(--brand)}
 .side .more{font-size:.85rem;color:var(--mut);padding:.25rem .55rem;display:block;text-decoration:none}
 .side .more:hover{color:var(--fg)}
 .dot{width:.5rem;height:.5rem;border-radius:50%;background:var(--ok);flex:none}
@@ -131,7 +134,8 @@ export const APP_JS = `(function(){
   document.querySelectorAll("[data-copy]").forEach(function(b){
     b.addEventListener("click",function(){
       var t=b.getAttribute("data-copy"),done=function(){var o=b.textContent;b.textContent="Copied";setTimeout(function(){b.textContent=o;},1500);};
-      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,function(){});}
+      var legacy=function(){var a=document.createElement("textarea");a.value=t;a.setAttribute("readonly","");a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();var ok=false;try{ok=document.execCommand("copy");}catch(e){}document.body.removeChild(a);if(ok)done();};
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,legacy);}else{legacy();}
     });
   });
   var tg=document.getElementById("nav-toggle");
