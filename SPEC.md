@@ -16,7 +16,7 @@ Reference behaviour: here.now (static publish, restricted access, Site Data) and
 
 ## 2. Non-goals (do not build)
 
-Custom domains, Google sign-in, password-protected sites, anonymous publish, file uploads from the page, per-app server code, billing, teams/workspaces, analytics, search, a web dashboard. Leave clean extension points only where this spec says so.
+Custom domains, Google sign-in, password-protected sites, file uploads from the page, per-app server code, billing, teams/workspaces, analytics, search, a web dashboard. Leave clean extension points only where this spec says so.
 
 ## 3. Stack and environment
 

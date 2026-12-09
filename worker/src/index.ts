@@ -3,6 +3,7 @@ import { authApp } from "./auth";
 import { RESERVED_SLUGS, SLUG_RE, hosts } from "./config";
 import { handleDashboard } from "./dashboard";
 import { handleHome } from "./home";
+import { sweepExpired } from "./services";
 import { handleSite } from "./sites";
 import type { Env } from "./types";
 
@@ -45,5 +46,10 @@ export default {
       }
     }
     return new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+  },
+
+  // Hourly: delete anonymous sites whose 24 hours are up (they already read as gone; this frees storage and data).
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(sweepExpired(env).then(() => undefined));
   },
 } satisfies ExportedHandler<Env>;

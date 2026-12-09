@@ -76,6 +76,13 @@ async function readKey(): Promise<string> {
   }
 }
 
+async function haveKey(): Promise<boolean> {
+  return readKey().then(
+    () => true,
+    () => false,
+  );
+}
+
 async function saveKey(key: string): Promise<void> {
   await mkdir(HOME, { recursive: true, mode: 0o700 });
   const file = path.join(HOME, "credentials");
@@ -86,6 +93,8 @@ async function saveKey(key: string): Promise<void> {
 // ------------------------------------------------------------------ http
 
 interface CallOpts {
+  /** Bearer to use instead of the saved key (an anonymous site's claim token). */
+  token?: string;
   json?: unknown;
   body?: Uint8Array;
   headers?: Record<string, string>;
@@ -94,7 +103,7 @@ interface CallOpts {
 
 async function call(method: string, p: string, o: CallOpts = {}): Promise<any> {
   const headers: Record<string, string> = { ...(o.headers ?? {}) };
-  if (o.auth !== false) headers.authorization = `Bearer ${await readKey()}`;
+  if (o.auth !== false) headers.authorization = `Bearer ${o.token ?? (await readKey())}`;
   let body: BodyInit | undefined;
   if (o.json !== undefined) {
     headers["content-type"] = "application/json";
@@ -183,18 +192,49 @@ async function cmdPublish(a: Args): Promise<void> {
   if (!(await lstat(dir).catch(() => null))?.isDirectory()) throw new CliError("usage", `not a directory: ${dir}`);
   const statePath = path.join(dir, ".omee", "state.json");
   let slug = flag(a, "slug");
-  if (!slug) {
-    try {
-      slug = JSON.parse(await readFile(statePath, "utf8")).slug;
-    } catch {
-      /* first publish */
-    }
+  let state: { slug?: string; claimToken?: string; claimUrl?: string; expiresAt?: number } = {};
+  try {
+    state = JSON.parse(await readFile(statePath, "utf8"));
+  } catch {
+    /* first publish */
   }
+  if (!slug) slug = state.slug;
   const rels = (await walk(dir)).sort();
   if (rels.length === 0) throw new CliError("usage", "nothing to publish: the folder has no files");
   if (rels.length > 200) throw new CliError("too_large", `${rels.length} files; the limit is 200`);
 
-  if (!slug) {
+  // Signed in: a leftover anonymous site from an earlier publish here is claimed into the account first.
+  const loggedIn = await haveKey();
+  if (loggedIn && state.claimToken && state.slug && (!slug || slug === state.slug)) {
+    try {
+      await call("POST", `/v1/sites/${enc(state.slug)}/claim`, { json: { claimToken: state.claimToken } });
+      console.log(`claimed ${state.slug} into your account`);
+    } catch (e) {
+      if (!(e instanceof CliError) || e.code !== "not_found") throw e;
+      slug = undefined; // expired or already claimed elsewhere: start a fresh site
+    }
+    state = slug ? { slug } : {};
+  }
+
+  // Not signed in: publish anonymously (public, 2 MB, deleted in 24 hours unless claimed).
+  let token: string | undefined;
+  if (!loggedIn) {
+    if (flag(a, "slug")) throw new CliError("not_logged_in", "custom slugs need an account: run `omee login <email>`, or drop --slug to publish anonymously");
+    token = state.claimToken;
+    if (token && slug) {
+      // An earlier anonymous site here may have expired or been claimed by now: then start a fresh one.
+      await call("GET", `/v1/sites/${enc(slug)}`, { token }).catch(() => {
+        token = undefined;
+      });
+    }
+    if (!token || !slug) {
+      const anon = await call("POST", "/v1/anonymous/sites", { auth: false, json: {} });
+      slug = anon.slug as string;
+      token = anon.claimToken as string;
+      state = { slug, claimToken: token, claimUrl: anon.claimUrl, expiresAt: anon.expiresAt };
+      console.log(`created anonymous site ${slug}`);
+    }
+  } else if (!slug) {
     const created = await call("POST", "/v1/sites", { json: {} });
     slug = created.slug as string;
     console.log(`created site ${slug}`);
@@ -214,14 +254,20 @@ async function cmdPublish(a: Args): Promise<void> {
   await pool(rels, 4, async (rel) => {
     const bytes = await readFile(path.join(dir, rel));
     const ct = contentType(rel);
-    await call("PUT", `/v1/sites/${enc(slug!)}/files/${encPath(rel)}`, { body: bytes, headers: { "content-type": ct, "x-omee-upload": uploadId } });
+    await call("PUT", `/v1/sites/${enc(slug!)}/files/${encPath(rel)}`, { token, body: bytes, headers: { "content-type": ct, "x-omee-upload": uploadId } });
     manifest.push({ path: rel, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"), contentType: ct });
   });
-  const fin = await call("POST", `/v1/sites/${enc(slug)}/finalize`, { json: { files: manifest }, headers: { "x-omee-upload": uploadId } });
+  const fin = await call("POST", `/v1/sites/${enc(slug)}/finalize`, { token, json: { files: manifest }, headers: { "x-omee-upload": uploadId } });
   await mkdir(path.dirname(statePath), { recursive: true });
-  await writeFile(statePath, JSON.stringify({ slug }, null, 2) + "\n");
+  await writeFile(statePath, JSON.stringify({ ...state, slug }, null, 2) + "\n");
   console.log(fin.unchanged ? `no changes (${manifest.length} files already live)` : `published ${manifest.length} files`);
   console.log(`url=${fin.url}`);
+  if (token) {
+    const exp = new Date((state.expiresAt ?? 0) * 1000).toISOString();
+    console.log(`anonymous=true expires=${exp}`);
+    console.log(`claim=${state.claimUrl}`);
+    console.log("This site is deleted in 24 hours unless claimed. Give the human the claim link (it is a secret), or run `omee login <email>` then `omee publish` again.");
+  }
 }
 
 // ------------------------------------------------------------- commands
@@ -416,7 +462,7 @@ const HELP = `omee: publish folders, control access, store page data
   omee login <email> [--code 123456]
   omee login --web                      sign in through a browser (Google or email link); for remote boxes
   omee whoami
-  omee publish [dir=.] [--slug s]
+  omee publish [dir=.] [--slug s]       not signed in? publishes anonymously: public, 2 MB, deleted in 24 hours unless claimed
   omee sites
   omee access get <slug>
   omee access set <slug> --mode public|restricted [--emails a@x.com,b@y.com] [--domains y.com] [--methods magic,otp,password,google] [--password pw] [--notify]

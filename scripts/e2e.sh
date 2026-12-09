@@ -266,4 +266,16 @@ c "http://curl-only.localhost:$PORT/" | grep -q "hi from curl" || die "curl-only
 [ "$(c -X PATCH "$OMEE_API/v1/sites/curl-only/access" -H "Authorization: Bearer $CKEY" -H 'content-type: application/json' -d '{"mode":"restricted","allowedEmails":["a@x.com"],"notify":false}' | jq -r .mode)" = "restricted" ] || die "curl-only access"
 pass "curl-only: register, create site, publish, restrict, all with plain REST calls"
 
+# 19. Anonymous publish: no login, three-word slug, claim link, then claimed by signing in and publishing again
+ANON_HOME="$TMP/anon-home"; mkdir -p "$TMP/anonsite"; printf '<h1>anon</h1>' > "$TMP/anonsite/index.html"
+AOUT=$(OMEE_HOME="$ANON_HOME" $OMEE publish "$TMP/anonsite")
+ASLUG=$(echo "$AOUT" | sed -n 's#^url=https\?://\([^.]*\)\..*#\1#p')
+[[ "$ASLUG" =~ ^[a-z]+-[a-z]+-[a-z]+$ ]] || die "anonymous publish gave no three-word slug: $AOUT"
+echo "$AOUT" | grep -q '^anonymous=true expires=' || die "anonymous publish did not report the expiry"
+echo "$AOUT" | grep -q '^claim=.*/claim/omee_anon_' || die "anonymous publish did not print a claim link"
+c "http://$ASLUG.localhost:$PORT/" | grep -q "<h1>anon</h1>" || die "anonymous site is not served"
+$OMEE publish "$TMP/anonsite" | grep -q "claimed $ASLUG" || die "logged-in publish should claim the anonymous site"
+[ "$(c -H "Authorization: Bearer $(cat "$OMEE_HOME/credentials")" "$OMEE_API/v1/sites/$ASLUG" | jq -r .expiresAt)" = "null" ] || die "claimed site should no longer expire"
+pass "anonymous publish: three-word slug, 24h expiry, claim link, claimed by signing in"
+
 echo "e2e: all checks passed"

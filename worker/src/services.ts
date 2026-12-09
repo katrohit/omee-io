@@ -3,7 +3,7 @@
  * so a rule (validation, quota, rate limit, policy bump) lives in exactly one place.
  */
 import { z } from "zod";
-import { RESERVED_SLUGS, SLUG_RE, maxKeysPerUser, maxSitesPerUser, nowSec, siteUrl, type WaitCtx } from "./config";
+import { ANON_EMAIL, ANON_TOKEN_PREFIX, ANON_TTL_SEC, RESERVED_SLUGS, SLUG_RE, anonCreatesPerHour, anonMaxLive, anonQuotaBytes, maxKeysPerUser, maxSitesPerUser, nowSec, rootOrigin, siteUrl, type WaitCtx } from "./config";
 import { newPasswordHash, randomToken, sha256Hex, ulid } from "./crypto";
 import { appDb } from "./data-routes";
 import { inviteEmail, pickSender } from "./email";
@@ -60,11 +60,17 @@ export async function liveUsage(env: Env, email: string): Promise<{ slug: string
   return rows.results.map((r) => ({ slug: r.slug, bytes: sumSizes(r.manifest) }));
 }
 
-export const usedElsewhere = async (env: Env, email: string, slug: string): Promise<number> =>
-  (await liveUsage(env, email)).filter((u) => u.slug !== slug).reduce((a, u) => a + u.bytes, 0);
+/** The storage cap that applies to sites owned by `email`: anonymous sites get a smaller, per-site one. */
+export const quotaFor = (env: Env, email: string): number => (email === ANON_EMAIL ? anonQuotaBytes(env) : quotaOf(env));
 
-export const quotaMessage = (env: Env, elsewhere: number, needed: number): string =>
-  `storage limit: one email can keep ${fmtBytes(quotaOf(env))} of live files across all its sites. Your other sites use ${fmtBytes(elsewhere)} and this site would need ${fmtBytes(needed)}.`;
+/** Other sites' bytes against the same cap. Anonymous sites each have their own cap, so nothing is "elsewhere". */
+export const usedElsewhere = async (env: Env, email: string, slug: string): Promise<number> =>
+  email === ANON_EMAIL ? 0 : (await liveUsage(env, email)).filter((u) => u.slug !== slug).reduce((a, u) => a + u.bytes, 0);
+
+export const quotaMessage = (env: Env, elsewhere: number, needed: number, email = ""): string =>
+  email === ANON_EMAIL
+    ? `storage limit: an anonymous site can hold ${fmtBytes(anonQuotaBytes(env))} and this one would need ${fmtBytes(needed)}. Sign in (omee login) for ${fmtBytes(quotaOf(env))} per account.`
+    : `storage limit: one email can keep ${fmtBytes(quotaOf(env))} of live files across all its sites. Your other sites use ${fmtBytes(elsewhere)} and this site would need ${fmtBytes(needed)}.`;
 
 /** Keep the live version plus the newest others; delete the rest so history cannot grow without bound. */
 export async function pruneVersions(env: Env, slug: string): Promise<void> {
@@ -124,8 +130,106 @@ export async function createSite(env: Env, email: string, requested?: string): P
   return fail("conflict", "could not allocate a slug, try again");
 }
 
+// ---------------------------------------------------------------- anonymous
+
+const ANON_WORDS = {
+  a: ["amber", "brisk", "calm", "dapper", "eager", "fuzzy", "gentle", "happy", "icy", "jolly", "keen", "lucid", "mellow", "nimble", "quiet", "rapid", "sunny", "tidy", "vivid", "witty", "bold", "breezy", "cosmic", "crisp", "dusty", "fancy", "golden", "hazy", "ivory", "lively", "misty", "noble", "olive", "plucky", "rustic", "silver", "swift", "teal", "velvet", "wild"],
+  b: ["bright", "cozy", "daring", "earthy", "fluffy", "grand", "humble", "inky", "jade", "kind", "lunar", "mossy", "neat", "opal", "proud", "quirky", "rosy", "salty", "tiny", "upbeat", "vast", "warm", "young", "zesty", "ample", "bouncy", "clever", "dreamy", "fresh", "glossy", "hardy", "jazzy", "lofty", "merry", "peppy", "royal", "sleek", "stormy", "trusty", "woolly"],
+  n: ["harbor", "meadow", "falcon", "lantern", "orchid", "pebble", "river", "summit", "thicket", "voyage", "willow", "zephyr", "comet", "ember", "glacier", "island", "maple", "otter", "prairie", "quartz", "badger", "canyon", "dolphin", "forest", "garden", "heron", "juniper", "kettle", "lagoon", "marmot", "nebula", "puffin", "raven", "sparrow", "tundra", "walrus", "anchor", "beacon", "cedar", "delta"],
+};
+
+/** Three words, e.g. "calm-jade-otter". Anonymous sites never get a custom slug. */
+export function randomAnonSlug(): string {
+  const pick = (a: string[]) => a[crypto.getRandomValues(new Uint32Array(1))[0] % a.length];
+  return `${pick(ANON_WORDS.a)}-${pick(ANON_WORDS.b)}-${pick(ANON_WORDS.n)}`;
+}
+
+export interface AnonSite {
+  slug: string;
+  url: string;
+  claimToken: string;
+  claimUrl: string;
+  expiresAt: number;
+  limits: { quotaBytes: number; ttlHours: number };
+}
+
+/**
+ * Creates a public site owned by nobody, deleted after 24 hours unless someone claims it.
+ * The claim token is returned once and doubles as the bearer for publishing to this one site.
+ */
+export async function createAnonymousSite(env: Env, ip: string): Promise<Result<AnonSite>> {
+  if (!(await hit(env.DB, `anon:ip:${ip}`, anonCreatesPerHour(env), 3600))) return fail("rate_limited", "too many anonymous sites from this address; sign in (omee login) or try again later");
+  const now = nowSec();
+  const live = await env.DB.prepare("SELECT COUNT(*) AS c FROM sites WHERE owner_email = ? AND expires_at > ?").bind(ANON_EMAIL, now).first<{ c: number }>();
+  if ((live?.c ?? 0) >= anonMaxLive(env)) return fail("quota_exceeded", "anonymous publishing is at capacity right now; sign in (omee login) or try again later");
+  await env.DB.prepare("INSERT OR IGNORE INTO users (email, created_at) VALUES (?, ?)").bind(ANON_EMAIL, now).run();
+  const token = `${ANON_TOKEN_PREFIX}${randomToken(32)}`;
+  const expiresAt = now + ANON_TTL_SEC;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const slug = randomAnonSlug();
+    try {
+      await env.DB
+        .prepare("INSERT INTO sites (slug, owner_email, created_at, updated_at, expires_at, claim_hash) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(slug, ANON_EMAIL, now, now, expiresAt, await sha256Hex(token))
+        .run();
+      return ok({
+        slug,
+        url: siteUrl(env, slug),
+        claimToken: token,
+        claimUrl: `${rootOrigin(env)}/claim/${token}`,
+        expiresAt,
+        limits: { quotaBytes: anonQuotaBytes(env), ttlHours: ANON_TTL_SEC / 3600 },
+      });
+    } catch {
+      /* slug collision (including with an expired row not yet swept): try another */
+    }
+  }
+  return fail("conflict", "could not allocate a slug, try again");
+}
+
+/** The unclaimed site a claim token belongs to, or null (wrong token, already claimed, or expired). */
+export async function siteByClaimToken(env: Env, token: string): Promise<Site | null> {
+  if (!token.startsWith(ANON_TOKEN_PREFIX) || token.length > 120) return null;
+  const row = await env.DB.prepare("SELECT slug FROM sites WHERE claim_hash = ? AND expires_at > ?").bind(await sha256Hex(token), nowSec()).first<{ slug: string }>();
+  return row ? getSite(env, row.slug) : null;
+}
+
+/** Makes `email` the owner and removes the expiry. Same site count and storage limits as any account. */
+export async function claimSite(env: Env, email: string, token: string, expectSlug?: string): Promise<Result<{ slug: string; url: string }>> {
+  const site = await siteByClaimToken(env, token);
+  if (!site || (expectSlug !== undefined && site.slug !== expectSlug)) return fail("not_found", "this claim link is invalid, already used, or the site has expired");
+  const owned = await env.DB.prepare("SELECT COUNT(*) AS c FROM sites WHERE owner_email = ?").bind(email).first<{ c: number }>();
+  if ((owned?.c ?? 0) >= maxSitesPerUser(env)) return fail("quota_exceeded", `site limit reached: one account can have ${maxSitesPerUser(env)} sites. Delete one to make room, then claim again.`);
+  const used = (await liveUsage(env, ANON_EMAIL)).find((u) => u.slug === site.slug)?.bytes ?? 0;
+  const elsewhere = await usedElsewhere(env, email, site.slug);
+  if (elsewhere + used > quotaOf(env)) return fail("too_large", quotaMessage(env, elsewhere, used));
+  const res = await env.DB
+    .prepare("UPDATE sites SET owner_email = ?, expires_at = NULL, claim_hash = NULL, policy_version = policy_version + 1, updated_at = ? WHERE slug = ? AND claim_hash = ? AND expires_at > ?")
+    .bind(email, nowSec(), site.slug, await sha256Hex(token), nowSec())
+    .run();
+  if (res.meta.changes !== 1) return fail("not_found", "this claim link is invalid, already used, or the site has expired");
+  const fresh = await getSite(env, site.slug);
+  if (fresh) await appDb(env, site.slug).syncPolicy(policyOf(fresh));
+  return ok({ slug: site.slug, url: siteUrl(env, site.slug) });
+}
+
+/** Deletes every anonymous site past its expiry (files, data, rows). Run hourly; reads already treat them as gone. */
+export async function sweepExpired(env: Env): Promise<number> {
+  const rows = await env.DB.prepare("SELECT slug FROM sites WHERE expires_at IS NOT NULL AND expires_at <= ? LIMIT 200").bind(nowSec()).all<{ slug: string }>();
+  let n = 0;
+  for (const r of rows.results) {
+    try {
+      await deleteSite(env, { slug: r.slug });
+      n++;
+    } catch (e) {
+      console.log(`[sweep] could not delete an expired site: ${e instanceof Error ? e.message : "unknown"}`);
+    }
+  }
+  return n;
+}
+
 /** Removes D1 rows, the R2 prefix and the AppDB data. The caller has already checked ownership. */
-export async function deleteSite(env: Env, site: Site): Promise<void> {
+export async function deleteSite(env: Env, site: { slug: string }): Promise<void> {
   await deletePrefix(env.SITES, `sites/${site.slug}/`);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM versions WHERE slug = ?").bind(site.slug),
@@ -143,7 +247,7 @@ export async function restoreVersion(env: Env, site: Site, versionId: string): P
     .first<{ id: string; manifest: string }>();
   if (!v) return fail("not_found", "no such version");
   const elsewhere = await usedElsewhere(env, site.owner_email, site.slug);
-  if (elsewhere + sumSizes(v.manifest) > quotaOf(env)) return fail("too_large", quotaMessage(env, elsewhere, sumSizes(v.manifest)));
+  if (elsewhere + sumSizes(v.manifest) > quotaFor(env, site.owner_email)) return fail("too_large", quotaMessage(env, elsewhere, sumSizes(v.manifest), site.owner_email));
   let rules: object = {};
   const files = JSON.parse(v.manifest) as ManifestFile[];
   if (files.some((f) => f.path === ".omee/app.json")) {
@@ -167,7 +271,7 @@ export async function publishHtml(env: Env, site: Site, html: string): Promise<R
   if (!html.trim()) return fail("invalid", "paste some HTML first");
   if (bytes.byteLength > MAX_PAGE_BYTES) return fail("too_large", `that page is ${fmtBytes(bytes.byteLength)}; pasted pages can be up to ${fmtBytes(MAX_PAGE_BYTES)}. Publish bigger sites from the command line.`);
   const elsewhere = await usedElsewhere(env, site.owner_email, site.slug);
-  if (elsewhere + bytes.byteLength > quotaOf(env)) return fail("too_large", quotaMessage(env, elsewhere, bytes.byteLength));
+  if (elsewhere + bytes.byteLength > quotaFor(env, site.owner_email)) return fail("too_large", quotaMessage(env, elsewhere, bytes.byteLength, site.owner_email));
   const file: ManifestFile = { path: "index.html", size: bytes.byteLength, sha256: await sha256Hex(bytes), contentType: "text/html; charset=utf-8" };
   const versionId = ulid();
   await env.SITES.put(`sites/${site.slug}/${versionId}/index.html`, bytes, { httpMetadata: { contentType: file.contentType } });

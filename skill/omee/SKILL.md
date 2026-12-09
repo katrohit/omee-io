@@ -21,6 +21,15 @@ omee login --web                # on a remote box: prints a URL and code; the hu
 
 Ask the human for the code from their email, or use `omee login --web` when you run somewhere the human can't read your terminal and a browser is available elsewhere. Credentials are stored in `~/.omee/credentials`. If the environment already provides `OMEE_API_KEY` (CI, sandboxes, a key the human made at omee.io/keys), skip login: the CLI uses that variable in preference to the file. **Never print, log or paste the API key.**
 
+## No account? Publish anonymously
+
+If you are not signed in and the human just wants to see it live, skip login and run `omee publish ./dist`. It creates an **anonymous site**: public, random three-word slug, up to 2 MB, **deleted after 24 hours unless claimed**. The output ends with `url=`, `anonymous=true expires=<time>` and `claim=<link>`.
+
+- Always tell the human the url **and** that it expires in 24 hours. To keep it they open the `claim=` link, sign in and press Claim. The claim link is a secret: show it only to them; never log or commit it.
+- Or `omee login <email>` then `omee publish` again from the same folder: the anonymous site is claimed into the account automatically and becomes permanent.
+- Re-running `omee publish` in the same folder updates the same anonymous site. Custom slugs, access control and API keys need an account. At most 5 new anonymous sites per hour per IP.
+- No CLI? `POST https://api.omee.io/v1/anonymous/sites` returns `claimToken`, `claimUrl`, `expiresAt`; use the token as the Bearer for the usual file PUTs and finalize on that slug. See https://omee.io/llms.txt.
+
 ## Publish
 
 ```bash

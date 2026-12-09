@@ -25,6 +25,8 @@ export interface Site {
   extra_hosts: string[];
   created_at: number;
   updated_at: number;
+  /** Unix seconds when an unclaimed anonymous site is deleted; null for normal sites. */
+  expires_at: number | null;
 }
 
 const parseJson = <T>(s: string, fallback: T): T => {
@@ -48,6 +50,8 @@ export function parseMethods(raw: unknown): AuthMethod[] {
 export async function getSite(env: Env, slug: string): Promise<Site | null> {
   const r = await env.DB.prepare("SELECT * FROM sites WHERE slug = ?").bind(slug).first<Record<string, any>>();
   if (!r) return null;
+  // An unclaimed anonymous site past its expiry is gone, even before the hourly sweep deletes its files.
+  if (typeof r.expires_at === "number" && r.expires_at <= nowSec()) return null;
   return {
     slug: r.slug,
     owner_email: r.owner_email,
@@ -62,6 +66,7 @@ export async function getSite(env: Env, slug: string): Promise<Site | null> {
     extra_hosts: parseJson<string[]>(r.extra_hosts, []),
     created_at: r.created_at,
     updated_at: r.updated_at,
+    expires_at: r.expires_at ?? null,
   };
 }
 

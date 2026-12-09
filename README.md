@@ -17,6 +17,15 @@ omee publish ./site                         # -> url=https://<slug>.omee.io/
 omee access set <slug> --mode restricted --emails friend@example.com
 ```
 
+## Anonymous publishing
+
+`omee publish` works with no account: it creates a public site with a three-word slug (`calm-jade-otter`), at most 2 MB (`ANON_QUOTA_BYTES`), deleted 24 hours later unless claimed. The CLI prints `claim=<link>` and stores the claim token in the folder's `.omee/state.json`.
+
+- `POST api.<root>/v1/anonymous/sites` (no auth) returns `{slug, url, claimToken, claimUrl, expiresAt, limits}`. The `omee_anon_` claim token is a Bearer for that one site's files, finalize, versions and data calls only; it cannot change access or touch other sites.
+- Claim: open `claimUrl` while signed in and confirm, or `POST /v1/sites/{slug}/claim {"claimToken"}` with a real API key; or `omee login` then `omee publish` in the same folder. Claiming makes the site permanent and counts it against the account's site and storage limits.
+- Expired sites read as 404 immediately; an hourly cron (`scheduled`, `[triggers]` in `wrangler.toml`) deletes their files, rows and data. Unclaimed sites are owned by the placeholder `anonymous@omee.invalid`.
+- Limits: `ANON_CREATES_PER_HOUR` per IP (default 5), `ANON_MAX_LIVE` unclaimed sites at once (default 2000).
+
 ## Sign-in and the dashboard
 
 Two kinds of sign-in, both proving a verified, lowercased email (Google, the emailed link and the emailed code are the same principal; the password gate checks the address against the lists instead of verifying it):
