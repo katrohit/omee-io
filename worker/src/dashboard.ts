@@ -17,7 +17,7 @@ import {
   type AccountSession,
 } from "./account";
 import { issueLink, linkLimitsOk, respondWithLink } from "./auth";
-import { RESERVED_SLUGS, authOrigin, googleEnabled, siteUrl } from "./config";
+import { RESERVED_SLUGS, authOrigin, googleEnabled, hosts, siteUrl } from "./config";
 import { serveAsset } from "./assets";
 import { appDb } from "./data-routes";
 import type { CallCtx, DocRecord } from "./app-do";
@@ -25,7 +25,7 @@ import { escapeHtml } from "./email";
 import { resolveAccountReturn } from "./redirects";
 import type { Result } from "./result";
 import { ID_RE } from "./rules";
-import { createKey, deleteSite, EMAIL_RE, createSite, listKeys, restoreVersion, revokeKey, setAccess } from "./services";
+import { createKey, deleteSite, EMAIL_RE, createSite, listKeys, publishHtml, restoreVersion, revokeKey, setAccess, starterPage } from "./services";
 import { getSite, policyOf, type AuthMethod, type Site } from "./site";
 import type { Env } from "./types";
 import { signinOptions } from "./ui";
@@ -36,7 +36,7 @@ const COL_RE = /^[a-z][a-z0-9_]{0,63}$/;
 const PAGE_SIZE = 50;
 
 /** Paths on the root host that stay public and keep being served by the home page module. */
-const HOME_PATHS = new Set(["/index.html", "/terms", "/privacy", "/abuse", "/llms.txt", "/omee.mjs", "/install.sh", "/.well-known/security.txt"]);
+const HOME_PATHS = new Set(["/index.html", "/terms", "/privacy", "/abuse", "/example", "/llms.txt", "/omee.mjs", "/install.sh", "/.well-known/security.txt"]);
 
 interface Ctx {
   env: Env;
@@ -70,7 +70,7 @@ const redirect = (to: string, status = 302, extra: Record<string, string> = {}):
 const when = (sec: number | null | undefined): string => (sec ? `${new Date(sec * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC` : "never");
 const whenMs = (ms: number): string => when(Math.floor(ms / 1000));
 
-type Nav = "sites" | "keys" | null;
+type Nav = "sites" | "keys" | "connect" | null;
 
 const SIDE_SITES = 25;
 const SIDE_KEYS = 8;
@@ -96,6 +96,7 @@ async function sidebar(c: Ctx, nav: Nav): Promise<string> {
   return `<aside class="side" id="sidebar" aria-label="Dashboard"><a class="brand" href="/sites"><span class="logo" aria-hidden="true">o</span>omee</a><nav aria-label="Main">
 <details data-k="sites"${sitesOpen ? " open" : ""}><summary${nav === "sites" && !c.cur ? ' class="on"' : ""}><a href="/sites">Sites</a><span class="count">${sites.results.length}</span></summary><ul>${siteItems || '<li><span class="mut n">No sites yet</span></li>'}</ul>${siteMore}</details>
 <details data-k="keys"${nav === "keys" ? " open" : ""}><summary${nav === "keys" ? ' class="on"' : ""}><a href="/keys"${nav === "keys" ? ' aria-current="page"' : ""}>API keys</a><span class="count">${active.length}</span></summary><ul>${keyItems || '<li><span class="mut n">No active keys</span></li>'}</ul><a class="more" href="/keys">Manage keys</a></details>
+<a class="navlink${nav === "connect" ? " on" : ""}" href="/connect"${nav === "connect" ? ' aria-current="page"' : ""}>Connect an agent</a>
 </nav><div class="me"><span>${esc(s.email)}</span>${await form(c, "/logout", '<button class="alt sm" type="submit">Sign out</button>', "inline")}</div></aside>`;
 }
 
@@ -183,7 +184,7 @@ function tabs(slug: string, active: string): string {
   return `<p class="crumb"><a href="/sites">Sites</a> / ${esc(slug)}</p><div class="head"><h1>${esc(slug)}</h1><div class="row"><a class="btn alt sm" href="${base}/open">Open as owner</a></div></div><nav class="tabs" aria-label="Site sections">${TABS.map(([p, label]) => `<a href="${base}${p ? `/${p}` : ""}"${p === active ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}</nav>`;
 }
 
-const copyRow = (value: string, inner?: string): string => `<div class="copyrow">${inner ?? `<code>${esc(value)}</code>`}<button class="alt sm" type="button" data-copy="${esc(value)}">Copy</button></div>`;
+const copyRow = (value: string, inner?: string, label = "Copy"): string => `<div class="copyrow">${inner ?? `<code>${esc(value)}</code>`}<button class="alt sm" type="button" data-copy="${esc(value)}">${label}</button></div>`;
 
 const sitePath = (slug: string, rest = ""): string => `/sites/${slug}${rest}`;
 
@@ -232,6 +233,8 @@ async function route(c: Ctx): Promise<Response | null> {
   if (path === "/logout" && method === "POST") return logout(c, false);
   if (path === "/logout-all" && method === "POST") return logout(c, true);
 
+  if (path === "/connect" && method === "GET") return page(c, "Connect an agent", `<div class="head"><h1>Connect an agent</h1></div>${connectCard(c, "Tell your agent")}`, 200, "connect");
+
   if (segs[0] === "keys") {
     if (segs.length === 1 && method === "GET") return keysGet(c);
     if (segs.length === 1 && method === "POST") return keysPost(c);
@@ -245,7 +248,8 @@ async function route(c: Ctx): Promise<Response | null> {
     const site = await owned(c, slug);
     if (!site) return notFound(c);
     const sub = segs[2] ?? "";
-    if (segs.length === 2 && method === "GET") return overview(c, site);
+    if (segs.length === 2 && method === "GET") return overview(c, site, c.url.searchParams.has("published") ? "Published. Your site is live." : null, "ok");
+    if (sub === "publish" && segs.length === 3 && method === "POST") return publishPost(c, site);
     if (sub === "open" && segs.length === 3 && method === "GET") return redirect(await ownerSiteHandoffUrl(c.env, site, site.owner_email));
     if (sub === "access" && segs.length === 3) return method === "GET" ? accessGet(c, site) : method === "POST" ? accessPost(c, site) : notFound(c);
     if (sub === "versions") {
@@ -346,6 +350,14 @@ async function sitesList(c: Ctx): Promise<SiteRow[]> {
   return out;
 }
 
+/** The prompt, install line and docs link, shown on the empty sites state and at /connect (the landing page is not reachable once signed in). */
+function connectCard(c: Ctx, heading: string): string {
+  const h = hosts(c.env);
+  const root = `${h.scheme}://${h.root}`;
+  const prompt = `Read ${root}/llms.txt, then publish what you just made to omee and send me the link.`;
+  return `<div class="card onboard"><h2>${heading}</h2><p class="mut">Tell your agent:</p>${copyRow(prompt, `<code>${esc(prompt)}</code>`, "Copy prompt")}<p class="mut">No agent handy? Install the CLI (needs Node 20+), then run <code>omee publish ./folder</code>:</p>${copyRow(`curl -fsSL ${root}/install.sh | sh`)}<p class="mut">Agents: full instructions are at <a href="/llms.txt">/llms.txt</a>.</p></div>`;
+}
+
 async function sitesPage(c: Ctx, message: string | null = null, status = 200, slugValue = ""): Promise<Response> {
   const rows = await sitesList(c);
   const cards = rows.length
@@ -356,7 +368,7 @@ async function sitesPage(c: Ctx, message: string | null = null, status = 200, sl
           return `<a class="card site" href="${esc(sitePath(encodeURIComponent(site.slug)))}"><div class="t"><span>${esc(site.slug)}</span><span class="pill${restricted ? "" : " ok"}">${restricted ? "Restricted" : "Public"}</span></div><div class="m">${site.current_version ? `Published ${esc(when(published))}` : "Nothing published yet"}</div><div class="m">${docs} doc${docs === 1 ? "" : "s"}${restricted ? ` · ${allowed} allowed` : ""}</div></a>`;
         })
         .join("")}</div>`
-    : `<div class="empty"><b>No sites yet</b>Ask your agent to publish something, or run <code>omee publish ./folder</code> in a terminal. You can also create an empty site below.</div>`;
+    : connectCard(c, "Publish your first site");
   const totalDocs = rows.reduce((a, r) => a + r.docs, 0);
   const live = rows.filter((r) => r.site.current_version).length;
   const stats = rows.length
@@ -379,10 +391,13 @@ async function sitesPost(c: Ctx): Promise<Response> {
   if (slug && RESERVED_SLUGS.has(slug)) return sitesPage(c, "That name is reserved.", 400, slug);
   const r = await createSite(c.env, c.session!.email, slug || undefined);
   if (!r.ok) return sitesPage(c, r.message, failStatus(r.code), slug);
+  // Give the new site something real to show; the owner replaces it from the overview. Best effort: the site exists either way.
+  const created = await getSite(c.env, r.value.slug);
+  if (created) await publishHtml(c.env, created, starterPage(r.value.slug)).catch(() => null);
   return redirect(sitePath(encodeURIComponent(r.value.slug)), 303);
 }
 
-async function overview(c: Ctx, site: Site): Promise<Response> {
+async function overview(c: Ctx, site: Site, message: string | null = null, kind: "err" | "ok" = "err", status = 200, draft = ""): Promise<Response> {
   const v = site.current_version
     ? await c.env.DB.prepare("SELECT manifest, created_at FROM versions WHERE id = ?").bind(site.current_version).first<{ manifest: string; created_at: number }>()
     : null;
@@ -395,8 +410,22 @@ async function overview(c: Ctx, site: Site): Promise<Response> {
   const url = siteUrl(c.env, site.slug);
   const restricted = site.mode === "restricted";
   const stats = `<div class="stats"><div class="stat"><div class="k">Access</div><div class="v sm"><span class="pill${restricted ? "" : " ok"}">${restricted ? "Restricted" : "Public"}</span></div></div><div class="stat"><div class="k">Last published</div><div class="v sm">${site.current_version ? esc(when(v?.created_at)) : "never"}</div></div><div class="stat"><div class="k">Files</div><div class="v">${files}</div></div></div>`;
-  const body = `${tabs(site.slug, "")}${stats}<div class="card"><h2>Site address</h2>${copyRow(url, `<a href="${esc(url)}">${esc(url)}</a>`)}${site.current_version ? `<p class="mut">Current version <code>${esc(site.current_version)}</code></p>` : '<p class="mut">Nothing published yet.</p>'}</div><div class="card"><h2>Publish an update</h2><p class="mut">From a terminal, or ask your agent:</p>${copyRow(`omee publish --slug ${site.slug}`)}</div>`;
-  return page(c, site.slug, body, 200, "sites");
+  const paste = await form(
+    c,
+    sitePath(site.slug, "/publish"),
+    `<label for="html">Page HTML</label><textarea id="html" name="html" class="json" spellcheck="false" placeholder="&lt;!doctype html&gt;&#10;&lt;h1&gt;Hello&lt;/h1&gt;" required>${esc(draft)}</textarea><p class="mut">This becomes the whole site, as <code>index.html</code>, and replaces what is live now. The previous version stays under Versions so you can restore it.</p><button class="brand" type="submit">Publish page</button>`,
+  );
+  const body = `${tabs(site.slug, "")}${msg(message, kind)}${stats}<div class="card"><h2>Site address</h2>${copyRow(url, `<a href="${esc(url)}">${esc(url)}</a>`)}${site.current_version ? `<p class="mut">Current version <code>${esc(site.current_version)}</code></p>` : '<p class="mut">Nothing published yet.</p>'}</div><div class="card"><h2>Publish a page</h2><p class="mut">Paste a single page of HTML to put it live. For several files, use a terminal or ask your agent.</p>${paste}</div><div class="card"><h2>Publish from a terminal</h2><p class="mut">From a terminal, or ask your agent:</p>${copyRow(`omee publish --slug ${site.slug}`)}</div>`;
+  return page(c, site.slug, body, status, "sites");
+}
+
+async function publishPost(c: Ctx, site: Site): Promise<Response> {
+  const f = await guardedForm(c, sitePath(site.slug, "/publish"));
+  if (!f) return forbidden(c);
+  const html = f.get("html") ?? "";
+  const r = await publishHtml(c.env, site, html);
+  if (!r.ok) return overview(c, site, r.message, "err", failStatus(r.code), html);
+  return redirect(sitePath(encodeURIComponent(site.slug)) + "?published=1", 303);
 }
 
 // ------------------------------------------------------------------- access
@@ -652,8 +681,9 @@ async function keysPage(c: Ctx, opts: { message?: string | null; status?: number
         )
       ).join("")}</tbody></table></div>`
     : '<div class="empty"><b>No keys yet</b>Create one below to publish from the command line or an agent.</div>';
+  const cmd = opts.fresh ? `export OMEE_API_KEY=${opts.fresh.apiKey}` : "";
   const fresh = opts.fresh
-    ? `<div class="msg ok" role="status"><b>New key “${esc(opts.fresh.label)}”.</b> Copy it now. It is shown once and cannot be recovered.<div class="key">${esc(opts.fresh.apiKey)}</div><button class="brand sm" type="button" data-copy="${esc(opts.fresh.apiKey)}">Copy</button></div>`
+    ? `<div class="msg ok" role="status"><b>New key “${esc(opts.fresh.label)}”.</b> Copy it now. It is shown once and cannot be recovered.<div class="key">${esc(opts.fresh.apiKey)}</div><button class="brand sm" type="button" data-copy="${esc(opts.fresh.apiKey)}">Copy key</button><p>To use it in CI or a sandboxed agent, set it in the environment; the CLI then needs no <code>omee login</code>:</p><div class="key">${esc(cmd)}</div><button class="brand sm" type="button" data-copy="${esc(cmd)}">Copy command</button></div>`
     : "";
   const create = await form(c, "/keys", `<label for="label">Label</label><input id="label" type="text" name="label" maxlength="40" required placeholder="laptop"><button class="brand" type="submit">Create key</button>`);
   return page(c, "API keys", `<div class="head"><div><h1>API keys</h1><p class="mut">Keys let the command line and agents publish as you. Never share them.</p></div></div>${fresh}${msg(opts.message)}${rows}<div class="card"><h2>New key</h2>${create}</div>`, opts.status ?? 200, "keys");

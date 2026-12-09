@@ -11,6 +11,7 @@ Invited viewers sign in with Google, an emailed magic link, an emailed 6-digit c
 
 ```bash
 curl -fsSL https://omee.io/install.sh | sh      # single file, needs Node 20+; or: curl -fsSL https://omee.io/omee.mjs | node - <args>
+# no Node? sign-in, site creation and publishing are all plain REST calls: see "No Node? Use curl and the REST API" at https://omee.io/llms.txt
 omee login you@example.com
 omee publish ./site                         # -> url=https://<slug>.omee.io/
 omee access set <slug> --mode restricted --emails friend@example.com
@@ -23,9 +24,11 @@ Two kinds of sign-in, both proving a verified, lowercased email (Google, the ema
 - **Viewer gate** (`auth.omee.io/access?slug=`): "Continue with Google", an email box with "Email me a link" / "Email me a code", and an email + password form, each shown only if the site's `methods` allow it. Allowed: the owner, `allowedEmails`, `allowedDomains`, and only by a method in the site's `methods`.
   - **Email code** (`otp`): a 6-digit code, valid 10 minutes, single use, stored only as an HMAC, dead after 5 wrong guesses. A new request replaces the old code.
   - **Password** (`password`): one shared password per site (8 to 200 characters), PBKDF2-SHA256 with a per-site salt in D1. The viewer must also be on the lists. 10 tries per address per 15 minutes, 30 per IP. Changing it signs everyone out; turning the method off deletes it.
-- **Owner login** (`omee.io/login`): anyone with a verified email; the first sign-in creates the account. Then manage sites in a browser at `https://omee.io` (sites, access, data, versions, API keys, delete). See [docs/dashboard.md](docs/dashboard.md).
+- **Owner login** (`omee.io/login`): anyone with a verified email; the first sign-in creates the account. Then manage sites in a browser at `https://omee.io` (sites, paste-in-a-page publishing, access, data, versions, API keys, delete). See [docs/dashboard.md](docs/dashboard.md).
 
 `omee login --web` lets an agent on a remote box get an API key while a person signs in in any browser.
+
+For CI or a sandboxed agent, skip login: create a key at `omee.io/keys` (or `omee keys create <label>`) and set `OMEE_API_KEY=omee_...` in the environment. The CLI uses it in preference to `~/.omee/credentials`. Keep it in your secret store, never in the repo.
 
 Google is optional: with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` unset there is no Google button and `/oauth/google/*` is 404. Setup: [scripts/google-setup.md](scripts/google-setup.md). For local development Google only allows `http://localhost` redirects, so set `GOOGLE_MOCK=1` in `worker/.dev.vars`: a mock provider (only honoured when `ROOT_DOMAIN` is a localhost host) replaces the redirect to Google with a plain page where you type an email and tick "Verified".
 

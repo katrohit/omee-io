@@ -1,6 +1,6 @@
 import { hosts } from "./config";
 import { CLI_SOURCE } from "./generated/cli-source";
-import { abuseHtml, privacyHtml, securityTxt, termsHtml } from "./legal";
+import { abuseHtml, exampleHtml, privacyHtml, securityTxt, termsHtml } from "./legal";
 import type { Env } from "./types";
 
 const html = (root: string, scheme: string) => `<!doctype html>
@@ -28,6 +28,7 @@ button svg{width:1em;height:1em;vertical-align:-.12em;margin-right:.45em}
 <h2>Tell your agent</h2>
 <pre><code id="prompt">Read ${scheme}://${root}/llms.txt, then publish what you just made to omee and send me the link.</code></pre>
 <button id="copy" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span id="copylabel">Copy prompt for agent</span></button>
+<p class="muted">Works with coding agents like Claude Code, Codex, Cursor and similar.<a href="/example">See an example page</a>.</p>
 
 <h2>What you get</h2>
 <ul>
@@ -59,7 +60,7 @@ b.onclick=function(){
 </script>
 </body></html>`;
 
-const llms = (root: string, scheme: string) => `# omee
+const llms = (root: string, scheme: string, api: string) => `# omee
 
 > Instant hosting for what agents make: PDFs, HTML pages, quizzes, apps, spec sheets, JSON, any static files. Put them in a folder, publish it, get a URL. Optionally make it invite-only by email, and give the page a small database with live updates.
 
@@ -67,7 +68,7 @@ Free. Sites are permanent while the account exists, up to 5 MB of files per emai
 
 ## Install the CLI (once)
 
-    curl -fsSL ${scheme}://${root}/install.sh | sh     # installs \`omee\` into ~/.local/bin; needs Node 20+
+    curl -fsSL ${scheme}://${root}/install.sh | sh     # installs \`omee\` into ~/.local/bin; needs Node 20+ (no Node? use the curl-only API at the end of this page)
 
 The CLI is a single file served from ${scheme}://${root}/omee.mjs, so it always matches this API.
 
@@ -127,6 +128,54 @@ From the CLI:
     omee data set <slug> entries <id> --json '{"name":"Sam"}'
 
 Rules: escape visitor-supplied text before rendering it. Never store secrets in data.
+
+## No Node? Use curl and the REST API
+
+Everything the CLI does is plain HTTPS. Base URL: ${scheme}://${api}. There is no separate sign-up: the first successful sign-in creates the account. Every call returns JSON; errors look like {"error":{"code":"...","message":"..."}}.
+
+Sign in (the human reads you the 6-digit code from their email):
+
+    curl -sS -X POST ${scheme}://${api}/v1/auth/request-code -H 'content-type: application/json' -d '{"email":"you@example.com"}'
+    curl -sS -X POST ${scheme}://${api}/v1/auth/verify-code  -H 'content-type: application/json' -d '{"email":"you@example.com","code":"123456"}'
+    # -> {"apiKey":"omee_...","email":"..."}   shown once; keep it in a shell variable or file, never print it or commit it
+
+Can't get the code from the human? Use the browser flow:
+
+    curl -sS -X POST ${scheme}://${api}/v1/auth/device
+    # -> {"deviceCode":"...","userCode":"ABCD-EFGH","verificationUrl":"...","interval":5}   send the human verificationUrl
+    curl -sS -X POST ${scheme}://${api}/v1/auth/device/poll -H 'content-type: application/json' -d '{"deviceCode":"..."}'
+    # poll every "interval" seconds: {"status":"pending"} ... then {"status":"done","apiKey":"omee_...","email":"..."}
+
+Use the key on every call below: -H "Authorization: Bearer $OMEE_KEY".
+
+Create a site (omit slug to get a random one; a slug is 3 to 41 chars of a-z, 0-9 and -, starting with a letter):
+
+    curl -sS -X POST ${scheme}://${api}/v1/sites -H "Authorization: Bearer $OMEE_KEY" -H 'content-type: application/json' -d '{"slug":"my-page"}'
+    # -> {"slug":"my-page","url":"${scheme}://my-page.${root}/"}
+
+Publish: PUT each file, then finalize with a manifest. Pick an upload id (8 to 64 chars of A-Z a-z 0-9 _ -), use a fresh one per publish, and send it as x-omee-upload on every PUT and on finalize.
+
+    F=index.html
+    curl -sS -X PUT ${scheme}://${api}/v1/sites/my-page/files/$F -H "Authorization: Bearer $OMEE_KEY" -H 'content-type: text/html' -H 'x-omee-upload: upload12345' --data-binary @$F
+    SIZE=$(wc -c < $F | tr -d ' '); SHA=$(sha256sum $F | cut -d' ' -f1)      # macOS: shasum -a 256
+    curl -sS -X POST ${scheme}://${api}/v1/sites/my-page/finalize -H "Authorization: Bearer $OMEE_KEY" -H 'content-type: application/json' -H 'x-omee-upload: upload12345' \\
+      -d "{\\"files\\":[{\\"path\\":\\"$F\\",\\"size\\":$SIZE,\\"contentType\\":\\"text/html\\",\\"sha256\\":\\"$SHA\\"}]}"
+    # -> {"versionId":"...","url":"${scheme}://my-page.${root}/","unchanged":false}
+
+List every file of the site in the manifest (it is the whole site; max 200 files, 25 MB each). Paths are relative with / separators and no "..". Publish again with the same slug to update the site.
+
+Other calls (same bearer key):
+
+    GET    /v1/whoami                          who am I
+    GET    /v1/usage                           storage used and left
+    GET    /v1/sites                           my sites
+    GET    /v1/sites/{slug}                    one site
+    DELETE /v1/sites/{slug}                    delete it and its data (ask the human first)
+    GET    /v1/sites/{slug}/versions           history; POST /v1/sites/{slug}/versions/{id}/restore rolls back
+    GET    /v1/sites/{slug}/access             who can see it
+    PATCH  /v1/sites/{slug}/access             {"mode":"restricted","allowedEmails":["a@x.com"],"notify":false}  (ask the human before inviting)
+    GET|POST|PUT|PATCH|DELETE /v1/sites/{slug}/data/{collection}[/{id}]   the page's data, as owner
+    GET|POST /v1/keys, DELETE /v1/keys/{id}    list, create and revoke API keys
 `;
 
 const installScript = (origin: string) => `#!/bin/sh
@@ -158,8 +207,11 @@ export function handleHome(req: Request, env: Env): Response {
   if (url.pathname === "/.well-known/security.txt") {
     return new Response(securityTxt(h.root, h.scheme), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
   }
+  if (url.pathname === "/example") {
+    return new Response(exampleHtml(), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+  }
   if (url.pathname === "/llms.txt") {
-    return new Response(llms(h.root, h.scheme), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
+    return new Response(llms(h.root, h.scheme, h.api), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
   }
   if (url.pathname === "/omee.mjs") {
     return new Response(CLI_SOURCE, { headers: { ...headers, "content-type": "text/javascript; charset=utf-8" } });

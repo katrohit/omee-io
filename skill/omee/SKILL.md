@@ -12,13 +12,14 @@ Hosting for what you build. One command publishes a folder and returns a URL. Pa
 ```bash
 curl -fsSL https://omee.io/install.sh | sh   # installs `omee` to ~/.local/bin, needs Node 20+
 # no install allowed? curl -fsSL https://omee.io/omee.mjs -o omee.mjs; then use `node omee.mjs` for `omee`
+# no Node at all? Use the REST API with curl: https://omee.io/llms.txt, section "No Node? Use curl and the REST API"
 omee whoami                     # already signed in? then skip the rest
 omee login <email>              # emails a 6-digit code
 omee login <email> --code 123456   # after the human reads you the code
 omee login --web                # on a remote box: prints a URL and code; the human signs in (Google or email link) in any browser
 ```
 
-Ask the human for the code from their email, or use `omee login --web` when you run somewhere the human can't read your terminal and a browser is available elsewhere. Credentials are stored in `~/.omee/credentials`. **Never print, log or paste the API key.**
+Ask the human for the code from their email, or use `omee login --web` when you run somewhere the human can't read your terminal and a browser is available elsewhere. Credentials are stored in `~/.omee/credentials`. If the environment already provides `OMEE_API_KEY` (CI, sandboxes, a key the human made at omee.io/keys), skip login: the CLI uses that variable in preference to the file. **Never print, log or paste the API key.**
 
 ## Publish
 

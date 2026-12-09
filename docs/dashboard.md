@@ -14,8 +14,10 @@ The same email by Google or by link is the same account. There is no linking ste
 |---|---|
 | `/` | signed out: landing with "Sign in"; signed in: redirects to `/sites` |
 | `/login`, `/session`, `/logout`, `/logout-all` | sign in, receive the handoff, sign out |
-| `/sites` | your sites and a "New site" form |
+| `/sites` | your sites and a "New site" form; with no sites yet, a "Publish your first site" card (the `/connect` content) |
+| `/connect` | "Connect an agent": the copy-prompt for your agent, the install line and a link to `/llms.txt`; linked from the sidebar |
 | `/sites/{slug}` | overview with tabs: Overview, Access, Data, Versions, Settings |
+| `POST /sites/{slug}/publish` | publish pasted HTML as the site's `index.html` |
 | `/sites/{slug}/open` | open the site as yourself, without signing in again |
 | `/keys` | API keys: list, create, revoke |
 
@@ -23,6 +25,7 @@ Everything except `/`, `/login`, `/session` and assets requires a session, other
 
 ## Tabs
 
+- **Overview**: address, last published, and a **Publish a page** box. Pasting HTML publishes it as a normal version containing one file, `index.html` (up to 512 KB), replacing everything live; the previous version stays under Versions. It uses the same storage quota as a command-line publish. A site created in the dashboard starts with a small starter page so its link never shows an error; sites created through the API start empty.
 - **Access**: public or restricted, allowed emails and domains (one per line), sign-in methods (email link, Google; at least one), and an optional invite email to newly added addresses. Saving uses the same code as `PATCH /v1/sites/{slug}/access`: lists are replaced and every existing viewer session is invalidated. The owner is always allowed and cannot be removed.
 - **Data**: collections with counts, documents (50 per page), edit as JSON (saved with `If-Match` on the shown version; a stale version shows the current value instead of overwriting), delete with a confirm page, and a "New document" form. Collection rules do not apply to the owner.
 - **Versions**: history with Restore (confirm page). Only the latest 3 versions are kept.

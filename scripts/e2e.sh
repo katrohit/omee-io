@@ -167,7 +167,12 @@ if c -b "$DJAR" "$ROOTURL/keys" | grep -q "$KEY"; then die "key shown again on r
 mkdir -p "$TMP/home2"; printf '%s\n' "$KEY" > "$TMP/home2/credentials"; chmod 600 "$TMP/home2/credentials"
 OMEE2="env OMEE_HOME=$TMP/home2 node $ROOT/cli/dist/index.js"
 $OMEE2 whoami | tail -1 | grep -q "email=$D_OWNER" || die "dashboard key does not authenticate"
-pass "API key created in the dashboard, shown once, works for the CLI"
+# OMEE_API_KEY alone is enough (empty OMEE_HOME, no credentials file), and it beats a stale credentials file
+mkdir -p "$TMP/home-env"
+env OMEE_HOME="$TMP/home-env" OMEE_API_KEY="$KEY" node "$ROOT/cli/dist/index.js" whoami | tail -1 | grep -q "email=$D_OWNER" || die "OMEE_API_KEY does not authenticate"
+[ ! -e "$TMP/home-env/credentials" ] || die "OMEE_API_KEY run wrote a credentials file"
+env OMEE_HOME="$TMP/home2" OMEE_API_KEY="omee_invalidinvalidinvalidinvalid" node "$ROOT/cli/dist/index.js" whoami >/dev/null 2>&1 && die "OMEE_API_KEY should take precedence over credentials"
+pass "API key created in the dashboard, shown once, works for the CLI and as OMEE_API_KEY"
 
 # 12. publish into the dashboard-created site, then restrict it to one email
 cp -r examples/rsvp "$TMP/rsvp2"
@@ -243,5 +248,22 @@ cp "$DJAR" "$TMP/djar-old"
 c -b "$DJAR" -o /dev/null -X POST "$ROOTURL/logout" -H "origin: $ROOTURL" --data-urlencode "csrf=$TOK"
 [ "$(c -o /dev/null -w '%{http_code}' -b "$TMP/djar-old" "$ROOTURL/sites")" = "302" ] || die "the old dashboard cookie must stop working after logout"
 pass "revoked key and logged-out session both stop working immediately"
+
+# 18. curl-only path from llms.txt: brand-new email registers, creates a site, publishes, restricts, no CLI or Node involved
+CU="curl-only-$RANDOM@example.com"
+CCODE=$(c -X POST "$OMEE_API/v1/auth/request-code" -H 'content-type: application/json' -d "{\"email\":\"$CU\"}" | jq -r .code)
+CKEY=$(c -X POST "$OMEE_API/v1/auth/verify-code" -H 'content-type: application/json' -d "{\"email\":\"$CU\",\"code\":\"$CCODE\"}" | jq -r .apiKey)
+[[ "$CKEY" == omee_* ]] || die "curl-only sign-in did not return a key"
+CSLUG=$(c -X POST "$OMEE_API/v1/sites" -H "Authorization: Bearer $CKEY" -H 'content-type: application/json' -d '{"slug":"curl-only"}' | jq -r .slug)
+[ "$CSLUG" = "curl-only" ] || die "curl-only site create"
+mkdir -p "$TMP/curlsite"; printf '<h1>hi from curl</h1>' > "$TMP/curlsite/index.html"; F="$TMP/curlsite/index.html"
+c -o /dev/null -X PUT "$OMEE_API/v1/sites/curl-only/files/index.html" -H "Authorization: Bearer $CKEY" -H 'content-type: text/html' -H 'x-omee-upload: upload12345' --data-binary @"$F" || die "curl-only put"
+SIZE=$(wc -c < "$F" | tr -d ' '); SHA=$(sha256sum "$F" | cut -d' ' -f1)
+FIN=$(c -X POST "$OMEE_API/v1/sites/curl-only/finalize" -H "Authorization: Bearer $CKEY" -H 'content-type: application/json' -H 'x-omee-upload: upload12345' \
+  -d "{\"files\":[{\"path\":\"index.html\",\"size\":$SIZE,\"contentType\":\"text/html\",\"sha256\":\"$SHA\"}]}")
+[ "$(echo "$FIN" | jq -r .unchanged)" = "false" ] || die "curl-only finalize: $FIN"
+c "http://curl-only.localhost:$PORT/" | grep -q "hi from curl" || die "curl-only site is not served"
+[ "$(c -X PATCH "$OMEE_API/v1/sites/curl-only/access" -H "Authorization: Bearer $CKEY" -H 'content-type: application/json' -d '{"mode":"restricted","allowedEmails":["a@x.com"],"notify":false}' | jq -r .mode)" = "restricted" ] || die "curl-only access"
+pass "curl-only: register, create site, publish, restrict, all with plain REST calls"
 
 echo "e2e: all checks passed"

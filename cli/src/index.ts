@@ -65,11 +65,14 @@ async function apiBase(): Promise<string> {
   return DEFAULT_API;
 }
 
+/** `OMEE_API_KEY` wins over the saved credentials file, so CI and sandboxed agents need no `omee login`. */
 async function readKey(): Promise<string> {
+  const fromEnv = process.env.OMEE_API_KEY?.trim();
+  if (fromEnv) return fromEnv;
   try {
     return (await readFile(path.join(HOME, "credentials"), "utf8")).trim();
   } catch {
-    throw new CliError("not_logged_in", "not logged in: run `omee login <email>`");
+    throw new CliError("not_logged_in", "not logged in: run `omee login <email>`, or set OMEE_API_KEY");
   }
 }
 
@@ -347,6 +350,7 @@ async function cmdKeys(a: Args): Promise<void> {
     // The one place a key is shown: once, to stdout, never written to disk by the CLI.
     console.log("Copy this key now. It is shown only once and cannot be recovered:");
     console.log(`apiKey=${r.apiKey}`);
+    console.log("In CI or a sandboxed agent, skip `omee login` and set it instead: export OMEE_API_KEY=<the key above>");
     console.log(`id=${r.id} label=${r.label}`);
   } else if (sub === "revoke") {
     const id = need(arg, "id: omee keys revoke <id>");
@@ -424,6 +428,7 @@ const HELP = `omee: publish folders, control access, store page data
   omee versions <slug>
   omee restore <slug> <versionId>
 
+Auth: $OMEE_API_KEY (an API key from omee.io/keys or "omee keys create") takes precedence over ~/.omee/credentials; no login needed in CI.
 API base: $OMEE_API, or ~/.omee/config.json {"apiBase"}, default ${DEFAULT_API}`;
 
 async function main(): Promise<void> {
