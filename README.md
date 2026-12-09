@@ -7,7 +7,7 @@ Agent-friendly hosting with a tiny backend, on Cloudflare. An agent can, one com
 3. read and write app data from the page, with live updates,
 4. read and write the same data from the CLI.
 
-Invited viewers sign in with Google or an emailed magic link. No passwords. Free. See [SPEC.md](SPEC.md) (phase 1) and [SPEC-2.md](SPEC-2.md) (Google sign-in, owner dashboard) for the full design and [skill/omee/SKILL.md](skill/omee/SKILL.md) for the agent skill.
+Invited viewers sign in with Google, an emailed magic link, an emailed 6-digit code, or a shared site password; the owner picks which. Free. See [SPEC.md](SPEC.md) (phase 1) and [SPEC-2.md](SPEC-2.md) (Google sign-in, owner dashboard) for the full design and [skill/omee/SKILL.md](skill/omee/SKILL.md) for the agent skill.
 
 ```bash
 curl -fsSL https://omee.io/install.sh | sh      # single file, needs Node 20+; or: curl -fsSL https://omee.io/omee.mjs | node - <args>
@@ -18,9 +18,11 @@ omee access set <slug> --mode restricted --emails friend@example.com
 
 ## Sign-in and the dashboard
 
-Two kinds of sign-in, both proving a verified, lowercased email (Google and the emailed link are the same principal):
+Two kinds of sign-in, both proving a verified, lowercased email (Google, the emailed link and the emailed code are the same principal; the password gate checks the address against the lists instead of verifying it):
 
-- **Viewer gate** (`auth.omee.io/access?slug=`): "Continue with Google" and an email form. Allowed: the owner, `allowedEmails`, `allowedDomains`, and only by a method in the site's `methods`.
+- **Viewer gate** (`auth.omee.io/access?slug=`): "Continue with Google", an email box with "Email me a link" / "Email me a code", and an email + password form, each shown only if the site's `methods` allow it. Allowed: the owner, `allowedEmails`, `allowedDomains`, and only by a method in the site's `methods`.
+  - **Email code** (`otp`): a 6-digit code, valid 10 minutes, single use, stored only as an HMAC, dead after 5 wrong guesses. A new request replaces the old code.
+  - **Password** (`password`): one shared password per site (8 to 200 characters), PBKDF2-SHA256 with a per-site salt in D1. The viewer must also be on the lists. 10 tries per address per 15 minutes, 30 per IP. Changing it signs everyone out; turning the method off deletes it.
 - **Owner login** (`omee.io/login`): anyone with a verified email; the first sign-in creates the account. Then manage sites in a browser at `https://omee.io` (sites, access, data, versions, API keys, delete). See [docs/dashboard.md](docs/dashboard.md).
 
 `omee login --web` lets an agent on a remote box get an API key while a person signs in in any browser.
@@ -42,9 +44,9 @@ All on `api.omee.io`. Key management needs a non-revoked API key; a site or dash
 | `GET /v1/keys` | list: id, label, prefix, createdAt, lastUsedAt, status (never the key) |
 | `POST /v1/keys` `{label}` | create (label 1-40 chars); the key is returned once. Up to 20 active keys, 10 creations/hour |
 | `DELETE /v1/keys/{id}` | revoke; takes effect on the next request |
-| `GET`/`PATCH /v1/sites/{slug}/access` | now include `methods` (`["magic","google"]`, at least one; replaces; bumps `policyVersion`) |
+| `GET`/`PATCH /v1/sites/{slug}/access` | now include `methods` (any of `"magic"`, `"otp"`, `"password"`, `"google"`, at least one; replaces; bumps `policyVersion`), `hasPassword`, and accept `password` (8 to 200 characters; omit to keep the current one; required when turning `password` on; forgotten when `password` is off) |
 
-CLI: `omee login --web`, `omee access set <slug> --methods google,magic`, `omee keys list|create <label>|revoke <id>`. `GET /.omee/me` on a site returns `{email, level, method}` with `method` one of `magic`, `google`, `account` or `null`.
+CLI: `omee login --web`, `omee access set <slug> --methods magic,otp,password,google [--password pw]`, `omee keys list|create <label>|revoke <id>`. `GET /.omee/me` on a site returns `{email, level, method}` with `method` one of `magic`, `otp`, `password`, `google`, `account` or `null`.
 
 New quotas (also enforced by the dashboard, over-limit returns `403 quota_exceeded`): `MAX_SITES_PER_USER` (default 20) and `MAX_KEYS_PER_USER` (default 20).
 

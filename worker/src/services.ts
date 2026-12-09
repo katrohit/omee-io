@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import { RESERVED_SLUGS, SLUG_RE, maxKeysPerUser, maxSitesPerUser, nowSec, siteUrl, type WaitCtx } from "./config";
-import { randomToken, sha256Hex, ulid } from "./crypto";
+import { newPasswordHash, randomToken, sha256Hex, ulid } from "./crypto";
 import { appDb } from "./data-routes";
 import { inviteEmail, pickSender } from "./email";
 import { hit } from "./ratelimit";
@@ -162,7 +162,9 @@ export const AccessInput = z.object({
   mode: z.enum(["public", "restricted"]),
   allowedEmails: z.array(z.string()).max(200).optional(),
   allowedDomains: z.array(z.string()).max(20).optional(),
-  methods: z.array(z.enum(["magic", "google"])).optional(),
+  methods: z.array(z.enum(["magic", "otp", "password", "google"])).optional(),
+  /** The site's shared password (8 to 200 characters). Omit to keep the current one. */
+  password: z.string().min(8, "password must be at least 8 characters").max(200, "password must be at most 200 characters").optional(),
   notify: z.boolean().optional(),
 });
 export type AccessInputT = z.infer<typeof AccessInput>;
@@ -190,12 +192,22 @@ export async function setAccess(env: Env, ctx: WaitCtx | null, site: Site, input
   let methods: AuthMethod[] = site.auth_methods;
   if (p.data.methods) {
     methods = AUTH_METHODS.filter((m) => p.data.methods!.includes(m));
-    if (!methods.length) return fail("invalid", "methods must include at least one of magic, google");
+    if (!methods.length) return fail("invalid", "methods must include at least one of magic, otp, password, google");
+  }
+  // The password method needs a password: a new one in this request, or the one already stored.
+  let credential: { salt: string; hash: string } | null | undefined; // undefined keeps the stored one
+  if (methods.includes("password")) {
+    if (p.data.password) credential = await newPasswordHash(p.data.password);
+    else if (!site.has_password) return fail("invalid", "set a password to turn on password sign-in");
+  } else {
+    credential = null; // method off: the password is forgotten
   }
 
+  const pw = credential === undefined ? "" : ", password_hash = ?, password_salt = ?";
+  const pwBinds = credential === undefined ? [] : [credential?.hash ?? null, credential?.salt ?? null];
   await env.DB
-    .prepare("UPDATE sites SET mode = ?, allowed_emails = ?, allowed_domains = ?, auth_methods = ?, policy_version = policy_version + 1, updated_at = ? WHERE slug = ?")
-    .bind(p.data.mode, JSON.stringify(emails), JSON.stringify(domains), JSON.stringify(methods), nowSec(), site.slug)
+    .prepare(`UPDATE sites SET mode = ?, allowed_emails = ?, allowed_domains = ?, auth_methods = ?${pw}, policy_version = policy_version + 1, updated_at = ? WHERE slug = ?`)
+    .bind(p.data.mode, JSON.stringify(emails), JSON.stringify(domains), JSON.stringify(methods), ...pwBinds, nowSec(), site.slug)
     .run();
   const fresh = (await getSite(env, site.slug))!;
   await appDb(env, site.slug).syncPolicy(policyOf(fresh));

@@ -109,3 +109,21 @@ export function userCode(): string {
 }
 export const normalizeUserCode = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 export const showUserCode = (c: string): string => `${c.slice(0, 4)}-${c.slice(4)}`;
+
+// ---------------------------------------------------------------- passwords
+
+/** Workers' WebCrypto caps PBKDF2 at 100,000 iterations. */
+const PBKDF2_ITERATIONS = 100_000;
+
+/** PBKDF2-SHA256 of a password under a base64url salt, base64url-encoded. */
+export async function hashPassword(password: string, salt: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: b64uDecode(salt) as BufferSource, iterations: PBKDF2_ITERATIONS }, key, 256);
+  return b64uEncode(new Uint8Array(bits));
+}
+
+/** Fresh random salt plus the hash of `password` under it. */
+export async function newPasswordHash(password: string): Promise<{ salt: string; hash: string }> {
+  const salt = randomToken(16);
+  return { salt, hash: await hashPassword(password, salt) };
+}
