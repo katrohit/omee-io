@@ -41,13 +41,13 @@ describe("cli distribution", () => {
     expect(t).toContain("/v1/sites/my-page/finalize");
     expect(t).toContain("x-omee-upload");
   });
-  it("home says what the prompt needs and links an example", async () => {
+  it("home says what the prompt needs and links docs and an example site", async () => {
     const t = await (await SELF.fetch(`${root}/`)).text();
     expect(t).toContain("Claude Code, Codex, Cursor");
     expect(t).not.toContain("Node 20+");
-    expect(t).toContain('href="/example"');
-    const ex = await SELF.fetch(`${root}/example`);
-    expect(ex.status).toBe(200);
-    expect(await ex.text()).toContain("Trip plan");
+    expect(t).toContain('<a href="/llms.txt">Docs</a>');
+    expect(t).toContain('href="https://devtools.omee.io"');
+    expect(t).not.toContain('href="/example"');
+    expect((await SELF.fetch(`${root}/example`)).status).toBe(404);
   });
 });

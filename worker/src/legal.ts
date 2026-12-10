@@ -174,23 +174,3 @@ export const securityTxt = (root: string, scheme: string, now = Date.now()) =>
     `Canonical: ${scheme}://${root}/.well-known/security.txt`,
     "",
   ].join("\n");
-
-// /example on the root host: a sample of the kind of page an agent publishes.
-export const exampleHtml = () =>
-  page(
-    "Example page",
-    "A sample of what an agent publishes to omee.",
-    `<h1>Trip plan: Lisbon, 3 days</h1>
-<p class="muted">An example of a page an agent made and published with omee. It lives at its own link, like <code>lisbon-trip.omee.io</code>.</p>
-
-<h2>Day 1</h2>
-<ul><li>Alfama walk and the Sé Cathedral</li><li>Tram 28 to Graça for the sunset viewpoint</li></ul>
-
-<h2>Day 2</h2>
-<ul><li>Belém: the tower, the monastery, pastéis de nata</li><li>LX Factory for dinner</li></ul>
-
-<h2>Day 3</h2>
-<ul><li>Day trip to Sintra by train</li></ul>
-
-<p class="muted">Yours could be a PDF, a quiz, a spec sheet or a small app, public or invite-only. <a href="/">Back to omee</a>.</p>`,
-  );
