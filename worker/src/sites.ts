@@ -34,7 +34,7 @@ export async function handleSite(req: Request, env: Env, _ctx: ExecutionContext,
   if (url.pathname.startsWith("/.omee/") || url.pathname === "/.omee") {
     return handleOmee(req, env, site, principal, url, `${h.scheme}://${siteHost(env, slug)}`);
   }
-  return serveStatic(req, env, site, url);
+  return serveStatic(req, env, site, url, principal);
 }
 
 // ---------------------------------------------------------------- /.omee/*
@@ -120,7 +120,7 @@ function cleanPath(pathname: string): string | null {
   return p.replace(/^\/+/, "");
 }
 
-async function serveStatic(req: Request, env: Env, site: Site, url: URL): Promise<Response> {
+async function serveStatic(req: Request, env: Env, site: Site, url: URL, principal: Principal): Promise<Response> {
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405 });
   const path = cleanPath(url.pathname);
   if (path === null) return new Response("bad request", { status: 400 });
@@ -149,7 +149,9 @@ async function serveStatic(req: Request, env: Env, site: Site, url: URL): Promis
     });
     if (req.method === "HEAD") return new Response(null, { status, headers });
     const res = new Response(obj.body, { status, headers });
-    return html ? withBadge(res, env, site.slug) : res;
+    // Invite-only pages are already private/no-store, so naming the signed-in viewer to themselves leaks nothing.
+    const viewer = site.mode === "restricted" ? principal.email : null;
+    return html ? withBadge(res, env, { slug: site.slug, version: site.current_version, viewer }) : res;
   };
 
   for (const key of candidates) {
