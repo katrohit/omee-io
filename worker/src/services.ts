@@ -172,6 +172,7 @@ export async function createAnonymousSite(env: Env, ip: string): Promise<Result<
         .prepare("INSERT INTO sites (slug, owner_email, created_at, updated_at, expires_at, claim_hash) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(slug, ANON_EMAIL, now, now, expiresAt, await sha256Hex(token))
         .run();
+      await env.DB.prepare("INSERT INTO anon_creations (ip, slug, created_at) VALUES (?, ?, ?)").bind(ip, slug, now).run().catch(() => undefined);
       return ok({
         slug,
         url: siteUrl(env, slug),
