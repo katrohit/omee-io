@@ -29,7 +29,7 @@ Everything except `/`, `/login`, `/session` and assets requires a session, other
 - **Access**: public or restricted, allowed emails and domains (one per line), sign-in methods (email link, Google; at least one), and an optional invite email to newly added addresses. Saving uses the same code as `PATCH /v1/sites/{slug}/access`: lists are replaced and every existing viewer session is invalidated. The owner is always allowed and cannot be removed.
 - **Data**: collections with counts, documents (50 per page), edit as JSON (saved with `If-Match` on the shown version; a stale version shows the current value instead of overwriting), delete with a confirm page, and a "New document" form. Collection rules do not apply to the owner.
 - **Versions**: history with Restore (confirm page). Only the latest 3 versions are kept.
-- **Settings**: the rules from `.omee/app.json` (read-only; change them by republishing) and **Delete site**, which requires typing the slug and removes the database rows, the stored files and the site's data.
+- **Settings**: **omee badge** (shown or hidden, a preview of how it looks in the page corner, and one button to flip it; live on the next page load, no republish; the Overview tab shows its state too), the rules from `.omee/app.json` (read-only; change them by republishing) and **Delete site**, which requires typing the slug and removes the database rows, the stored files and the site's data.
 - **Keys** (`/keys`): label, key prefix, created, last used and status. A new key is shown once on the response and never again. Revoking takes effect on the next API call.
 
 ## Security model

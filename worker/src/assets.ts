@@ -116,6 +116,13 @@ main.narrow .btn{display:block}
 .empty b{display:block;color:var(--fg);margin-bottom:.25rem}
 .danger-zone{border-color:var(--err)}
 .danger-zone>h2{color:var(--err)}
+.card>.head:first-child{margin-bottom:.25rem}.card>.head:first-child>h2{margin:0}
+.badge-demo{position:relative;height:5.5rem;margin:.75rem 0;border:1px dashed var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+.badge-demo .cap{position:absolute;left:.8rem;top:.6rem;font-size:.8rem;color:var(--mut)}
+.badge-demo .omee-badge{position:absolute;right:.6rem;bottom:.6rem;display:inline-flex;align-items:center;gap:6px;padding:6px 10px 6px 7px;border-radius:999px;background:#111;color:#fff;font:500 12px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.badge-demo .omee-badge .o{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#fff;color:#111;font-weight:700;font-size:11px}
+.badge-demo.off .omee-badge{opacity:.25;filter:grayscale(1)}
+.badge-demo.off .cap::after{content:" (hidden)"}
 .grid{display:grid;gap:.75rem}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 `;

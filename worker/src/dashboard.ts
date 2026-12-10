@@ -25,7 +25,7 @@ import { escapeHtml } from "./email";
 import { resolveAccountReturn } from "./redirects";
 import type { Result } from "./result";
 import { ID_RE } from "./rules";
-import { claimSite, siteByClaimToken, createKey, deleteSite, EMAIL_RE, createSite, listKeys, publishHtml, restoreVersion, revokeKey, setAccess, starterPage } from "./services";
+import { claimSite, siteByClaimToken, createKey, deleteSite, EMAIL_RE, createSite, listKeys, publishHtml, restoreVersion, revokeKey, setAccess, setBadge, starterPage } from "./services";
 import { getSite, policyOf, type AuthMethod, type Site } from "./site";
 import type { Env } from "./types";
 import { signinOptions } from "./ui";
@@ -259,6 +259,7 @@ async function route(c: Ctx): Promise<Response | null> {
       if (segs.length === 5 && segs[4] === "restore") return method === "GET" ? restoreConfirm(c, site, segs[3]) : method === "POST" ? restorePost(c, site, segs[3]) : notFound(c);
     }
     if (sub === "settings" && segs.length === 3 && method === "GET") return settingsGet(c, site);
+    if (sub === "badge" && segs.length === 3 && method === "POST") return badgePost(c, site);
     if (sub === "delete" && segs.length === 3 && method === "POST") return deletePost(c, site);
     if (sub === "data") return dataRoute(c, site, segs.slice(3), method);
   }
@@ -274,7 +275,7 @@ async function claimGet(c: Ctx, token: string): Promise<Response> {
   const site = await siteByClaimToken(c.env, token);
   if (!site) return claimGone(c);
   const f = await form(c, `/claim/${token}`, `<button class="brand" type="submit">Claim this site</button>`);
-  return page(c, "Claim site", `<h1>Claim ${esc(site.slug)}</h1><p>Sign-in matched <b>${esc(c.session!.email)}</b>. Claiming makes this site yours and keeps it permanently; otherwise it is deleted ${esc(when(site.expires_at))}.</p><p><a href="${esc(siteUrl(c.env, site.slug))}" target="_blank" rel="noopener">Look at it first</a></p>${f}`, 200, "sites");
+  return page(c, "Claim site", `<h1>Claim ${esc(site.slug)}</h1><p>Sign-in matched <b>${esc(c.session!.email)}</b>. Claiming makes this site yours and keeps it permanently; otherwise it is deleted ${esc(when(site.expires_at))}.</p><p class="mut">Anonymous sites always show a small <b>Built with omee</b> badge. Once the site is yours you can hide it under Settings.</p><p><a href="${esc(siteUrl(c.env, site.slug))}" target="_blank" rel="noopener">Look at it first</a></p>${f}`, 200, "sites");
 }
 
 async function claimPost(c: Ctx, token: string): Promise<Response> {
@@ -434,7 +435,7 @@ async function overview(c: Ctx, site: Site, message: string | null = null, kind:
   }
   const url = siteUrl(c.env, site.slug);
   const restricted = site.mode === "restricted";
-  const stats = `<div class="stats"><div class="stat"><div class="k">Access</div><div class="v sm"><span class="pill${restricted ? "" : " ok"}">${restricted ? "Restricted" : "Public"}</span></div></div><div class="stat"><div class="k">Last published</div><div class="v sm">${site.current_version ? esc(when(v?.created_at)) : "never"}</div></div><div class="stat"><div class="k">Files</div><div class="v">${files}</div></div></div>`;
+  const stats = `<div class="stats"><div class="stat"><div class="k">Access</div><div class="v sm"><span class="pill${restricted ? "" : " ok"}">${restricted ? "Restricted" : "Public"}</span></div></div><div class="stat"><div class="k">Last published</div><div class="v sm">${site.current_version ? esc(when(v?.created_at)) : "never"}</div></div><div class="stat"><div class="k">Files</div><div class="v">${files}</div></div><div class="stat"><div class="k">omee badge</div><div class="v sm"><a href="${esc(sitePath(encodeURIComponent(site.slug), "/settings"))}#badge">${site.badge ? "Shown" : "Hidden"}</a></div></div></div>`;
   const paste = await form(
     c,
     sitePath(site.slug, "/publish"),
@@ -546,7 +547,7 @@ async function restorePost(c: Ctx, site: Site, id: string): Promise<Response> {
 
 // ----------------------------------------------------------------- settings
 
-async function settingsPage(c: Ctx, site: Site, message: string | null = null, status = 200): Promise<Response> {
+async function settingsPage(c: Ctx, site: Site, message: string | null = null, status = 200, badgeMessage: string | null = null): Promise<Response> {
   const rules = Object.keys(site.rules ?? {}).length ? JSON.stringify(site.rules, null, 2) : "{}";
   const del = await form(
     c,
@@ -556,13 +557,42 @@ async function settingsPage(c: Ctx, site: Site, message: string | null = null, s
   return page(
     c,
     `${site.slug} settings`,
-    `${tabs(site.slug, "settings")}<div class="card"><h2>Data rules</h2><p class="mut">Read only here. Change them by editing <code>.omee/app.json</code> and publishing again.</p><pre>${esc(rules)}</pre></div><div class="card danger-zone"><h2>Delete site</h2>${msg(message)}${del}</div>`,
+    `${tabs(site.slug, "settings")}${await badgeCard(c, site, badgeMessage)}<div class="card"><h2>Data rules</h2><p class="mut">Read only here. Change them by editing <code>.omee/app.json</code> and publishing again.</p><pre>${esc(rules)}</pre></div><div class="card danger-zone"><h2>Delete site</h2>${msg(message)}${del}</div>`,
     status,
     "sites",
   );
 }
 
-const settingsGet = (c: Ctx, site: Site): Promise<Response> => settingsPage(c, site);
+/** Settings card: what the badge looks like, where it shows, and one button to flip it. */
+async function badgeCard(c: Ctx, site: Site, message: string | null): Promise<string> {
+  const on = site.badge;
+  const demo = `<div class="badge-demo${on ? "" : " off"}" aria-hidden="true"><span class="cap">Your page</span><span class="omee-badge"><span class="o">o</span>Built with <b>omee</b></span></div>`;
+  const toggle = await form(
+    c,
+    sitePath(site.slug, "/badge"),
+    `<input type="hidden" name="badge" value="${on ? "off" : "on"}"><button class="${on ? "alt" : "brand"}" type="submit">${on ? "Hide the badge" : "Show the badge"}</button>`,
+  );
+  const state = on ? '<span class="pill ok">Shown</span>' : '<span class="pill">Hidden</span>';
+  const words = on
+    ? "A small <b>Built with omee</b> link sits in the bottom-right corner of every page on this site. It helps other people find omee. Hide it any time; the change is live on the next page load, no republish needed."
+    : "The badge is hidden on every page of this site. Show it again to credit omee and help other people find it.";
+  return `<div class="card" id="badge"><div class="head"><h2>omee badge</h2>${state}</div>${msg(message, "ok")}<p class="mut">${words}</p>${demo}${toggle}</div>`;
+}
+
+async function badgePost(c: Ctx, site: Site): Promise<Response> {
+  const f = await guardedForm(c, sitePath(site.slug, "/badge"));
+  if (!f) return forbidden(c);
+  const want = f.get("badge");
+  if (want !== "on" && want !== "off") return settingsPage(c, site, null, 400);
+  const r = await setBadge(c.env, site, want === "on");
+  if (!r.ok) return settingsPage(c, site, r.message, failStatus(r.code));
+  return redirect(`${sitePath(encodeURIComponent(site.slug), "/settings")}?badge=${want}#badge`, 303);
+}
+
+const settingsGet = (c: Ctx, site: Site): Promise<Response> => {
+  const b = c.url.searchParams.get("badge");
+  return settingsPage(c, site, null, 200, b === "off" ? "Badge hidden on every page of this site." : b === "on" ? "Badge shown on every page of this site." : null);
+};
 
 async function deletePost(c: Ctx, site: Site): Promise<Response> {
   const f = await guardedForm(c, sitePath(site.slug, "/delete"));

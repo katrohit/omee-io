@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { resolveReturn } from "../src/auth";
 import { signToken } from "../src/crypto";
-import { ROOT, SECRET, randIp, api, authUrl, newUser, publish, restrictedSite, setAccess, signIn, siteFetch, siteUrl, uniq } from "./helpers";
+import { ROOT, SECRET, randIp, api, authUrl, newUser, publish, restrictedSite, setAccess, signIn, siteFetch, siteUrl, uniq, noBadge } from "./helpers";
 
 const e = env as any;
 
@@ -71,7 +71,7 @@ describe("3. restricted site", () => {
 
     const asOwner = await siteFetch(t.slug, "/", { cookie: t.ownerCookie });
     expect(asOwner.status).toBe(200);
-    expect(await asOwner.text()).toBe("<h1>private</h1>");
+    expect(noBadge(await asOwner.text())).toBe("<h1>private</h1>");
     expect(asOwner.headers.get("cache-control")).toBe("private, no-store");
     const asViewer = await siteFetch(t.slug, "/", { cookie: t.cookies[0] });
     expect(asViewer.status).toBe(200);

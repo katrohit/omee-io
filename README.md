@@ -26,6 +26,13 @@ omee access set <slug> --mode restricted --emails friend@example.com
 - Expired sites read as 404 immediately; an hourly cron (`scheduled`, `[triggers]` in `wrangler.toml`) deletes their files, rows and data. Unclaimed sites are owned by the placeholder `anonymous@omee.invalid`.
 - Limits: `ANON_CREATES_PER_HOUR` per IP (default 5), `ANON_MAX_LIVE` unclaimed sites at once (default 2000).
 
+## "Built with omee" badge
+
+Every HTML page a site serves gets a small **Built with omee** link pinned to the bottom-right corner, linking to `omee.io/?ref=badge&site=<slug>`. It is added at serve time (just before `</body>`, or at the end of a page without one), never written into the site's files, so switching it takes effect on the next request with no republish. It is a plain link with scoped CSS (`#omee-badge`, reset with `all: initial`), no script, hidden when printing; non-HTML files are untouched.
+
+- **Anonymous sites always show it**; the claim token cannot turn it off.
+- **Sites in an account show it by default** (including sites created before the badge existed, and anonymous sites after they are claimed). The owner can hide it: dashboard **Settings → omee badge**, `omee badge <slug> off`, or `PATCH /v1/sites/{slug} {"badge": false}`. `GET /v1/sites[/{slug}]` reports `badge` (true when it is shown).
+
 ## Sign-in and the dashboard
 
 Two kinds of sign-in, both proving a verified, lowercased email (Google, the emailed link and the emailed code are the same principal; the password gate checks the address against the lists instead of verifying it):
@@ -33,7 +40,7 @@ Two kinds of sign-in, both proving a verified, lowercased email (Google, the ema
 - **Viewer gate** (`auth.omee.io/access?slug=`): "Continue with Google", an email box with "Email me a link" / "Email me a code", and an email + password form, each shown only if the site's `methods` allow it. Allowed: the owner, `allowedEmails`, `allowedDomains`, and only by a method in the site's `methods`.
   - **Email code** (`otp`): a 6-digit code, valid 10 minutes, single use, stored only as an HMAC, dead after 5 wrong guesses. A new request replaces the old code.
   - **Password** (`password`): one shared password per site (8 to 200 characters), PBKDF2-SHA256 with a per-site salt in D1. The viewer must also be on the lists. 10 tries per address per 15 minutes, 30 per IP. Changing it signs everyone out; turning the method off deletes it.
-- **Owner login** (`omee.io/login`): anyone with a verified email; the first sign-in creates the account. Then manage sites in a browser at `https://omee.io` (sites, paste-in-a-page publishing, access, data, versions, API keys, delete). See [docs/dashboard.md](docs/dashboard.md).
+- **Owner login** (`omee.io/login`): anyone with a verified email; the first sign-in creates the account. Then manage sites in a browser at `https://omee.io` (sites, paste-in-a-page publishing, access, data, versions, the omee badge, API keys, delete). See [docs/dashboard.md](docs/dashboard.md).
 
 `omee login --web` lets an agent on a remote box get an API key while a person signs in in any browser.
 
@@ -56,9 +63,10 @@ All on `api.omee.io`. Key management needs a non-revoked API key; a site or dash
 | `GET /v1/keys` | list: id, label, prefix, createdAt, lastUsedAt, status (never the key) |
 | `POST /v1/keys` `{label}` | create (label 1-40 chars); the key is returned once. Up to 20 active keys, 10 creations/hour |
 | `DELETE /v1/keys/{id}` | revoke; takes effect on the next request |
+| `PATCH /v1/sites/{slug}` `{badge}` | show (`true`) or hide (`false`) the "Built with omee" badge; returns the site. `403` for an unclaimed anonymous site |
 | `GET`/`PATCH /v1/sites/{slug}/access` | now include `methods` (any of `"magic"`, `"otp"`, `"password"`, `"google"`, at least one; replaces; bumps `policyVersion`), `hasPassword`, and accept `password` (8 to 200 characters; omit to keep the current one; required when turning `password` on; forgotten when `password` is off) |
 
-CLI: `omee login --web`, `omee access set <slug> --methods magic,otp,password,google [--password pw]`, `omee keys list|create <label>|revoke <id>`. `GET /.omee/me` on a site returns `{email, level, method}` with `method` one of `magic`, `otp`, `password`, `google`, `account` or `null`.
+CLI: `omee login --web`, `omee badge <slug> [on|off]`, `omee access set <slug> --methods magic,otp,password,google [--password pw]`, `omee keys list|create <label>|revoke <id>`. `GET /.omee/me` on a site returns `{email, level, method}` with `method` one of `magic`, `otp`, `password`, `google`, `account` or `null`.
 
 New quotas (also enforced by the dashboard, over-limit returns `403 quota_exceeded`): `MAX_SITES_PER_USER` (default 20) and `MAX_KEYS_PER_USER` (default 20).
 

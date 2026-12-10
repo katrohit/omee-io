@@ -9,11 +9,13 @@ import { fail, type ErrCode, type Fail } from "./result";
 import { parseManifest } from "./rules";
 import { authOrigin } from "./config";
 import { ensureUser } from "./account";
+import { badgeOn } from "./badge";
 import {
   EMAIL_RE,
   VERSIONS_KEPT,
   activate,
   claimSite,
+  setBadge,
   createAnonymousSite,
   createKey,
   createSite,
@@ -252,6 +254,7 @@ const siteView = (env: Env, s: Site) => ({
   mode: s.mode,
   currentVersion: s.current_version,
   expiresAt: s.expires_at,
+  badge: badgeOn(s),
   createdAt: s.created_at,
   updatedAt: s.updated_at,
 });
@@ -283,6 +286,16 @@ apiApp.post("/v1/sites/:slug/claim", async (c) => {
 apiApp.get("/v1/sites/:slug", async (c) => {
   const s = await ownedSite(c, c.req.param("slug"));
   return isResp(s) ? s : c.json(siteView(c.env, s));
+});
+
+// Site settings. Today only the "Built with omee" badge: {"badge": false} hides it, true shows it.
+apiApp.patch("/v1/sites/:slug", async (c) => {
+  const s = await ownedSite(c, c.req.param("slug"));
+  if (isResp(s)) return s;
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== "object" || !("badge" in body)) return err("invalid", 'nothing to change; send {"badge": true|false}');
+  const r = await setBadge(c.env, s, (body as { badge: unknown }).badge);
+  return r.ok ? c.json(siteView(c.env, r.value)) : failResp(r);
 });
 
 apiApp.delete("/v1/sites/:slug", async (c) => {

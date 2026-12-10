@@ -74,6 +74,14 @@ $OMEE publish "$TMP/rsvp" | grep -q "no changes" || die "republish should be a n
 [ -f "$TMP/rsvp/.omee/state.json" ] || die "state.json not written"
 pass "published $SLUG and republish is a no-op"
 
+# 2b. "Built with omee" badge: on by default, hidden and shown again from the CLI with no republish
+c "$SITE/" | grep -q 'id="omee-badge"' || die "badge missing by default"
+$OMEE badge "$SLUG" off | tail -1 | grep -q "badge=off" || die "badge off"
+c "$SITE/" | grep -q 'id="omee-badge"' && die "badge still shown after off"
+$OMEE badge "$SLUG" on | tail -1 | grep -q "badge=on" || die "badge on"
+c "$SITE/" | grep -q 'id="omee-badge"' || die "badge not shown after on"
+pass "badge on by default; omee badge off/on takes effect without republish"
+
 # 3. Restrict to one invited email
 $OMEE access set "$SLUG" --mode restricted --emails "$GUEST" | tail -1 | grep -q "mode=restricted emails=1" || die "access set"
 CODE_STATUS=$(c -o "$TMP/anon.body" -w '%{http_code}' "$SITE/")
@@ -274,8 +282,9 @@ ASLUG=$(echo "$AOUT" | sed -n 's#^url=https\?://\([^.]*\)\..*#\1#p')
 echo "$AOUT" | grep -q '^anonymous=true expires=' || die "anonymous publish did not report the expiry"
 echo "$AOUT" | grep -q '^claim=.*/claim/omee_anon_' || die "anonymous publish did not print a claim link"
 c "http://$ASLUG.localhost:$PORT/" | grep -q "<h1>anon</h1>" || die "anonymous site is not served"
+c "http://$ASLUG.localhost:$PORT/" | grep -q 'id="omee-badge"' || die "anonymous site should always show the badge"
 $OMEE publish "$TMP/anonsite" | grep -q "claimed $ASLUG" || die "logged-in publish should claim the anonymous site"
 [ "$(c -H "Authorization: Bearer $(cat "$OMEE_HOME/credentials")" "$OMEE_API/v1/sites/$ASLUG" | jq -r .expiresAt)" = "null" ] || die "claimed site should no longer expire"
-pass "anonymous publish: three-word slug, 24h expiry, claim link, claimed by signing in"
+pass "anonymous publish: three-word slug, 24h expiry, claim link, badge shown, claimed by signing in"
 
 echo "e2e: all checks passed"

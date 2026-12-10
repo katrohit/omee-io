@@ -1,7 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { safePath } from "../src/api";
-import { api, newUser, publish, siteFetch } from "./helpers";
+import { api, newUser, publish, siteFetch, noBadge } from "./helpers";
 
 describe("1. publish", () => {
   it("publishes a 2-file site, serves / and a nested path, dedupes identical republish, restores an older version", async () => {
@@ -12,12 +12,12 @@ describe("1. publish", () => {
 
     const root = await siteFetch(v1.slug, "/");
     expect(root.status).toBe(200);
-    expect(await root.text()).toBe("<h1>one</h1>");
+    expect(noBadge(await root.text())).toBe("<h1>one</h1>");
     expect(root.headers.get("content-type")).toContain("text/html");
     expect(root.headers.get("x-content-type-options")).toBe("nosniff");
     expect(root.headers.get("cache-control")).toBe("public, max-age=60");
     const nested = await siteFetch(v1.slug, "/docs/guide.html");
-    expect(await nested.text()).toBe("<p>guide</p>");
+    expect(noBadge(await nested.text())).toBe("<p>guide</p>");
 
     // identical files => unchanged
     const again = await publish(u.key, v1.slug, { "index.html": "<h1>one</h1>", "docs/guide.html": "<p>guide</p>" });
@@ -27,23 +27,23 @@ describe("1. publish", () => {
     // new content => new version
     const v2 = await publish(u.key, v1.slug, { "index.html": "<h1>two</h1>", "docs/guide.html": "<p>guide</p>" });
     expect(v2.unchanged).toBe(false);
-    expect(await (await siteFetch(v1.slug, "/")).text()).toBe("<h1>two</h1>");
+    expect(noBadge(await (await siteFetch(v1.slug, "/")).text())).toBe("<h1>two</h1>");
 
     const list = (await (await api(`/v1/sites/${v1.slug}/versions`, u.key)).json()) as { versions: { id: string; current: boolean }[] };
     expect(list.versions).toHaveLength(2);
 
     const restored = await api(`/v1/sites/${v1.slug}/versions/${v1.versionId}/restore`, u.key, { method: "POST" });
     expect(restored.status).toBe(200);
-    expect(await (await siteFetch(v1.slug, "/")).text()).toBe("<h1>one</h1>");
+    expect(noBadge(await (await siteFetch(v1.slug, "/")).text())).toBe("<h1>one</h1>");
   });
 
   it("serves path/index.html for extensionless paths and 404.html when missing", async () => {
     const u = await newUser();
     const s = await publish(u.key, undefined, { "index.html": "home", "blog/index.html": "blog", "404.html": "custom 404" });
-    expect(await (await siteFetch(s.slug, "/blog")).text()).toBe("blog");
+    expect(noBadge(await (await siteFetch(s.slug, "/blog")).text())).toBe("blog");
     const missing = await siteFetch(s.slug, "/nope");
     expect(missing.status).toBe(404);
-    expect(await missing.text()).toBe("custom 404");
+    expect(noBadge(await missing.text())).toBe("custom 404");
   });
 
   it("never serves /.omee/* from R2 and rejects path traversal at upload", async () => {

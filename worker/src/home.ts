@@ -87,11 +87,15 @@ If the human has not signed in to omee, do not stop to ask for an email. Just pu
     # anonymous=true expires=2026-01-02T03:04:05.000Z
     # claim=${scheme}://${root}/claim/omee_anon_...
 
-Anonymous sites are public, get a random three-word slug (no custom slugs), hold up to 2 MB, and are DELETED 24 hours after publishing unless claimed. Re-running \`omee publish\` in the same folder updates the same anonymous site (it does not extend the 24 hours). Rate limit: 5 new anonymous sites per hour per IP. No access control, no keys; data from the page works as normal.
+Anonymous sites are public, get a random three-word slug (no custom slugs), hold up to 2 MB, and are DELETED 24 hours after publishing unless claimed. Re-running \`omee publish\` in the same folder updates the same anonymous site (it does not extend the 24 hours). Rate limit: 5 new anonymous sites per hour per IP. No access control, no keys; data from the page works as normal. Every page shows a small "Built with omee" badge in the corner, which only the owner of a claimed site can hide.
 
 Always tell the human both things: the url, and that it expires in 24 hours unless they claim it. To keep it, the human opens the claim link, signs in (Google or emailed link) and presses Claim. The claim link is a secret: show it only to the human, never log or commit it. Or sign in with the CLI and publish again from the same folder: the leftover anonymous site is claimed into the account automatically.
 
     omee login you@example.com && omee publish ./folder     # claims the earlier anonymous site, makes it permanent
+
+## The omee badge
+
+Every HTML page gets a small "Built with omee" link in the bottom-right corner, added when the page is served (the site's files are not changed). It is on by default for every site. The owner can hide it, live immediately with no republish: \`omee badge <slug> off\` (\`on\` shows it again), or Settings in the dashboard. Only hide it when the human asks, and never add your own copy of it to the HTML.
 
 Anonymous publishing over curl (no Node):
 
@@ -196,6 +200,7 @@ Other calls (same bearer key):
     GET    /v1/usage                           storage used and left
     GET    /v1/sites                           my sites
     GET    /v1/sites/{slug}                    one site
+    PATCH  /v1/sites/{slug}                    {"badge":false} hide the "Built with omee" badge (true shows it); only when the human asks
     DELETE /v1/sites/{slug}                    delete it and its data (ask the human first)
     GET    /v1/sites/{slug}/versions           history; POST /v1/sites/{slug}/versions/{id}/restore rolls back
     GET    /v1/sites/{slug}/access             who can see it
