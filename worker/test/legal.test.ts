@@ -35,6 +35,50 @@ describe("legal pages", () => {
     const r = await SELF.fetch(`${root}/privacy`, { redirect: "manual" });
     expect(r.status).toBe(200);
   });
+  it("share the home header and footer, and stay light: no scripts, images or external assets", async () => {
+    const home = await (await SELF.fetch(`${root}/`)).text();
+    const header = home.match(/<header>[\s\S]*?<\/header>/)![0];
+    const footer = home.match(/<footer>[\s\S]*?<\/footer>/)![0];
+    for (const path of ["/terms", "/privacy", "/abuse"]) {
+      const t = await (await SELF.fetch(`${root}${path}`)).text();
+      expect(t, path).toContain(header);
+      expect(t, path).toContain(footer);
+      expect(t.length, path).toBeLessThan(20000);
+      expect(t, path).not.toMatch(/<(script|link|img|iframe)\b/);
+      expect(t, path).toContain("--bg:#FAF9F7");
+      expect(t, path).toMatch(/<h1>[^<]+<\/h1>/);
+    }
+  });
+  it("every link on each legal page resolves; mailto links are well-formed", async () => {
+    for (const path of ["/terms", "/privacy", "/abuse"]) {
+      const t = await (await SELF.fetch(`${root}${path}`)).text();
+      const hrefs = [...t.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+      expect(hrefs.length, path).toBeGreaterThan(6);
+      const targets = new Set<string>();
+      for (const h of hrefs) {
+        expect(h, "no placeholder links").not.toMatch(/^#?$/);
+        if (h.startsWith("#")) {
+          expect(t).toContain(`id="${h.slice(1)}"`);
+          continue;
+        }
+        if (h.startsWith("mailto:")) {
+          expect(h, path).toMatch(/^mailto:[a-z0-9._-]+@omee\.io$/);
+          continue;
+        }
+        const u = new URL(h, root + "/");
+        if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error(`${path}: unexpected scheme ${h}`);
+        if (u.origin !== root) {
+          expect(u.protocol, h).toBe("https:"); // external links are not fetched in tests
+          continue;
+        }
+        targets.add(u.pathname + u.search);
+      }
+      for (const p of targets) {
+        const r = await SELF.fetch(`${root}${p}`, { redirect: "manual" });
+        expect(r.status, `${path} -> ${p}`).toBeLessThan(400);
+      }
+    }
+  });
   it("home links to all three", async () => {
     const t = await (await SELF.fetch(`${root}/`)).text();
     expect(t).toContain('href="/terms"');
