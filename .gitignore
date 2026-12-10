@@ -41,3 +41,7 @@ worker/wrangler.deploy.toml
 
 # generated: the CLI source embedded into the Worker
 worker/src/generated/
+
+# local agent worktrees and scratch
+.claude/worktrees/
+.ai/
