@@ -1,6 +1,7 @@
 import { gtmContainerId, hosts } from "./config";
 import { CLI_SOURCE } from "./generated/cli-source";
 import { abuseHtml, exampleHtml, privacyHtml, securityTxt, termsHtml } from "./legal";
+import { THEME_CSS_BASE, THEME_CSS_FOOTER, themeFooter, themeHeader } from "./theme";
 import type { Env } from "./types";
 
 // Google Tag Manager, home page only, and only when GTM_CONTAINER_ID is set and valid. This is Google's standard head snippet
@@ -16,22 +17,11 @@ const html = (root: string, scheme: string, api: string, ga: string | null) => `
 <title>omee: hosting for your agent</title>
 <meta name="description" content="Instant hosting for what your agent makes: PDFs, web pages, quizzes, apps, spec sheets, JSON and more. One command, one link. Invite people by email. Free.">
 <style>
-:root{--bg:#FAF9F7;--card:#fff;--line:#E6E4E0;--ink:#1B1B1E;--mute:#5B5A66;--accent:#3730A3;--accent-h:#4338CA;--sans:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
-.wrap{max-width:720px;margin:0 auto;padding:0 1.25rem}
-a{color:inherit}
-header{display:flex;justify-content:space-between;align-items:center;padding:1.5rem 0}
-header .logo{font-weight:600;font-size:1.125rem;letter-spacing:-.015em;text-decoration:none}
-nav{display:flex;gap:1.5rem;font-size:.875rem}
-nav a{color:var(--mute);text-decoration:none}nav a:hover{color:var(--ink)}
-main{padding:2.5rem 0}
+${THEME_CSS_BASE}
 section{margin-top:4rem}section.hero{margin-top:1rem}
-h1{font-size:2.25rem;line-height:1.22;font-weight:600;letter-spacing:-.025em;margin:0;text-wrap:balance}
 h2{font-size:.75rem;line-height:1rem;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 1rem}
 .lead{color:var(--mute);margin:1rem 0 0;max-width:35rem}
 .small{font-size:.8125rem;line-height:1.35;color:var(--mute);margin:.5rem 0 0}
-code,pre{font-family:var(--mono)}
 .box{display:flex;align-items:center;justify-content:space-between;gap:1rem;background:#F6F4F1;border:1px solid var(--line);border-radius:8px;padding:.625rem 1rem;margin-top:1.25rem}
 .box code{font-size:.8125rem;line-height:1.35;overflow-wrap:anywhere}
 .btn{font:500 .8125rem/1.1 var(--sans);cursor:pointer;border-radius:8px;border:0}
@@ -56,14 +46,12 @@ summary::after{content:"+";color:var(--mute);font-weight:400}
 details[open] summary::after{content:"\\2212"}
 details p{margin:0 0 1rem;font-size:.875rem;color:var(--mute)}
 details code{font-size:.8125rem;color:var(--ink)}
-footer{border-top:1px solid var(--line);padding:1.5rem 0 3rem;font-size:.8125rem;color:var(--mute);display:flex;flex-wrap:wrap;gap:.5rem 1rem}
-footer a{text-decoration:none}footer a:hover{color:var(--ink)}
+${THEME_CSS_FOOTER}
 @media(max-width:560px){h1{font-size:1.75rem}}
 </style></head><body>
 <script>document.documentElement.className="js"</script>
 <div class="wrap">
-<header><a class="logo" href="/">omee</a>
-<nav aria-label="Primary"><a href="/example">Example</a><a href="/llms.txt">llms.txt</a><a href="/login">Sign in</a></nav></header>
+${themeHeader}
 <main>
 <section class="hero">
 <h1>Hosting for what your agent makes.</h1>
@@ -107,7 +95,7 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
 </div>
 </section>
 </main>
-<footer><span>&copy; 2026 omee.io – tiny host for agents</span><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/abuse">Report abuse</a></footer>
+${themeFooter}
 </div>
 <script>
 function wire(id,get,label,done){var b=document.getElementById(id);if(!b)return;b.onclick=function(){

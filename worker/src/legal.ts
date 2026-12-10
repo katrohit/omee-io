@@ -1,23 +1,39 @@
 // /terms, /privacy and /abuse on the root host. Plain static HTML, no scripts.
+import { THEME_CSS_BASE, THEME_CSS_FOOTER, themeFooter, themeHeader } from "./theme";
+
 const UPDATED = "December 2026";
+
+const CSS = `${THEME_CSS_BASE}
+.doc{max-width:42rem}
+.doc h1+p{margin-top:1rem}
+.doc h2{font-size:1.125rem;line-height:1.4;font-weight:600;letter-spacing:-.01em;margin:2.5rem 0 .5rem;text-wrap:balance}
+.doc p,.doc li{font-size:1rem;line-height:1.7}
+.doc p{margin:0 0 1rem}
+.doc .muted+p{margin-top:1.5rem}
+.doc ul{margin:0 0 1rem;padding-left:1.125rem}
+.doc li{margin:.375rem 0}
+.doc a{color:var(--accent);text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px}
+.doc a:hover{color:var(--accent-h);text-decoration-thickness:2px}
+.doc code{font-size:.875em;background:#F6F4F1;border:1px solid var(--line);border-radius:4px;padding:.05em .35em;overflow-wrap:anywhere}
+.doc .muted{color:var(--mute);font-size:.875rem;margin:.5rem 0 0}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+${THEME_CSS_FOOTER}
+@media(max-width:560px){h1{font-size:1.75rem}nav{gap:1rem}}`;
 
 const page = (title: string, desc: string, body: string) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} | omee</title>
 <meta name="description" content="${desc}">
 <style>
-:root{color-scheme:light dark}
-body{font:17px/1.6 ui-sans-serif,system-ui,sans-serif;max-width:40rem;margin:0 auto;padding:3rem 1.25rem 6rem}
-h1{font-size:2rem;line-height:1.15;margin:0 0 .25rem}
-h2{font-size:1.1rem;margin:2rem 0 .4rem}
-p,li{opacity:.9}
-a{color:inherit}
-.muted{opacity:.6;font-size:.9rem}
-nav{margin-bottom:2rem;font-size:.95rem}
+${CSS}
 </style></head><body>
-<nav><a href="/">omee</a></nav>
+<div class="wrap">
+${themeHeader}
+<main class="doc">
 ${body}
-<p class="muted"><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/abuse">Report abuse</a> · <a href="/llms.txt">/llms.txt</a></p>
+</main>
+${themeFooter}
+</div>
 </body></html>`;
 
 export const termsHtml = () =>
