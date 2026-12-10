@@ -27,6 +27,7 @@ If you are not signed in and the human just wants to see it live, skip login and
 
 - Always tell the human the url **and** that it expires in 24 hours. To keep it they open the `claim=` link, sign in and press Claim. The claim link is a secret: show it only to them; never log or commit it.
 - Or `omee login <email>` then `omee publish` again from the same folder: the anonymous site is claimed into the account automatically and becomes permanent.
+- Anonymous sites always show a small "Built with omee" badge in the corner. After claiming, the owner can hide it (see "The omee badge").
 - Re-running `omee publish` in the same folder updates the same anonymous site. Custom slugs, access control and API keys need an account. At most 5 new anonymous sites per hour per IP.
 - No CLI? `POST https://api.omee.io/v1/anonymous/sites` returns `claimToken`, `claimUrl`, `expiresAt`; use the token as the Bearer for the usual file PUTs and finalize on that slug. See https://omee.io/llms.txt.
 
@@ -38,6 +39,18 @@ omee publish ./dist             # run again to update the same site (slug is kep
 ```
 
 Tell the human the URL from the `url=` line. Files at the folder root: `index.html` serves at `/`, `docs/index.html` at `/docs`, and `404.html` is used for missing pages. Limits: 200 files per publish, and **5 MB of live files per email across all of its sites** (`omee usage` shows what is used). Publishing over the limit fails with `too_large`. Only the latest 3 versions of each site are kept.
+
+## The omee badge
+
+Every page gets a small "Built with omee" link in the bottom-right corner, added when the page is served (your files are not changed). It is on by default.
+
+```bash
+omee badge <slug>        # badge=on|off
+omee badge <slug> off    # hide it on every page, live immediately, no republish
+omee badge <slug> on     # show it again
+```
+
+Only hide it when the human asks. It cannot be hidden on an unclaimed anonymous site. Do not add your own copy of the badge to the HTML.
 
 ## Make a site private
 

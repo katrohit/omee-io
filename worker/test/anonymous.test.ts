@@ -2,7 +2,7 @@ import { SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { sweepExpired } from "../src/services";
-import { api, apiUrl, newUser, randIp, sha256, siteFetch, uniq } from "./helpers";
+import { api, apiUrl, newUser, randIp, sha256, siteFetch, uniq, noBadge } from "./helpers";
 import { dash, dashLogin, post } from "./dash-helpers";
 
 const e = env as any;
@@ -46,7 +46,7 @@ describe("anonymous publish", () => {
 
     const fin = await publishAnon(a, { "index.html": "<h1>anon</h1>" });
     expect(fin.status).toBe(200);
-    expect(await (await siteFetch(a.slug, "/")).text()).toBe("<h1>anon</h1>");
+    expect(noBadge(await (await siteFetch(a.slug, "/")).text())).toBe("<h1>anon</h1>");
   });
 
   it("the token reaches only its own site and cannot change access or claim", async () => {

@@ -27,6 +27,8 @@ export interface Site {
   updated_at: number;
   /** Unix seconds when an unclaimed anonymous site is deleted; null for normal sites. */
   expires_at: number | null;
+  /** Owner's "Built with omee" badge setting. Anonymous sites show the badge regardless (see badgeOn). */
+  badge: boolean;
 }
 
 const parseJson = <T>(s: string, fallback: T): T => {
@@ -67,6 +69,7 @@ export async function getSite(env: Env, slug: string): Promise<Site | null> {
     created_at: r.created_at,
     updated_at: r.updated_at,
     expires_at: r.expires_at ?? null,
+    badge: r.badge !== 0,
   };
 }
 

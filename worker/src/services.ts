@@ -326,6 +326,17 @@ export const AccessInput = z.object({
 export type AccessInputT = z.infer<typeof AccessInput>;
 
 /**
+ * Turns the "Built with omee" badge on or off. Takes effect on the next page request; no republish.
+ * Anonymous sites always show it: claiming the site is what unlocks this setting.
+ */
+export async function setBadge(env: Env, site: Site, on: unknown): Promise<Result<Site>> {
+  if (typeof on !== "boolean") return fail("invalid", "badge must be true or false");
+  if (site.expires_at !== null) return fail("forbidden", "anonymous sites always show the omee badge; claim the site to turn it off");
+  await env.DB.prepare("UPDATE sites SET badge = ?, updated_at = ? WHERE slug = ?").bind(on ? 1 : 0, nowSec(), site.slug).run();
+  return ok({ ...site, badge: on });
+}
+
+/**
  * Replaces the site's access settings. Same validation for the API and the dashboard. Bumps
  * policy_version, which signs everyone out and closes sockets issued under the old policy.
  */

@@ -1,0 +1,144 @@
+import { SELF } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { api, apiUrl, newUser, noBadge, publish, randIp, sha256, siteFetch, uniq } from "./helpers";
+import { dash, dashLogin, ownerWithSite, post } from "./dash-helpers";
+
+const e = env as any;
+const BADGE = '<a id="omee-badge"';
+const count = (s: string) => s.split(BADGE).length - 1;
+
+async function makeAnon(files: Record<string, string>) {
+  const r = await api("/v1/anonymous/sites", null, { method: "POST", json: {}, headers: { "cf-connecting-ip": randIp() } });
+  const a = (await r.json()) as { slug: string; claimToken: string };
+  const up = `up${uniq("")}${"x".repeat(8)}`;
+  const manifest = [];
+  for (const [p, content] of Object.entries(files)) {
+    const bytes = new TextEncoder().encode(content);
+    await SELF.fetch(apiUrl(`/v1/sites/${a.slug}/files/${p}`), {
+      method: "PUT",
+      headers: { authorization: `Bearer ${a.claimToken}`, "content-type": "text/html", "x-omee-upload": up },
+      body: bytes,
+    });
+    manifest.push({ path: p, size: bytes.byteLength, sha256: await sha256(bytes.buffer as ArrayBuffer), contentType: "text/html" });
+  }
+  await api(`/v1/sites/${a.slug}/finalize`, a.claimToken, { method: "POST", json: { files: manifest }, headers: { "x-omee-upload": up } });
+  return a;
+}
+
+describe("Built with omee badge: serving", () => {
+  it("is on by default for owned sites, placed once just before </body>, and links home", async () => {
+    const u = await newUser();
+    const s = await publish(u.key, undefined, { "index.html": "<!doctype html><html><body><main>hi</main></body></html>", "app.css": "body{}" });
+    const html = await (await siteFetch(s.slug, "/")).text();
+    expect(count(html)).toBe(1);
+    expect(html.indexOf(BADGE)).toBeLessThan(html.indexOf("</body>"));
+    expect(html.indexOf("<main>hi</main>")).toBeLessThan(html.indexOf(BADGE));
+    expect(html).toContain(`href="http://localhost:8787/?ref=badge&site=${s.slug}"`);
+    expect(html).toContain("Built with <b>omee</b>");
+    expect(noBadge(html)).toBe("<!doctype html><html><body><main>hi</main></body></html>");
+    // Non-HTML files are untouched.
+    expect(await (await siteFetch(s.slug, "/app.css")).text()).toBe("body{}");
+  });
+
+  it("is appended at the end of a page with no body tag, and on a custom 404 page", async () => {
+    const u = await newUser();
+    const s = await publish(u.key, undefined, { "index.html": "<h1>bare</h1>", "404.html": "<p>lost</p>" });
+    const html = await (await siteFetch(s.slug, "/")).text();
+    expect(html.startsWith("<h1>bare</h1>")).toBe(true);
+    expect(count(html)).toBe(1);
+    const nf = await siteFetch(s.slug, "/nope");
+    expect(nf.status).toBe(404);
+    expect(count(await nf.text())).toBe(1);
+  });
+
+  it("gives badged HTML its own etag, and HEAD has no body", async () => {
+    const u = await newUser();
+    const s = await publish(u.key, undefined, { "index.html": "<p>x</p>" });
+    const on = await siteFetch(s.slug, "/");
+    await on.text();
+    await api(`/v1/sites/${s.slug}`, u.key, { method: "PATCH", json: { badge: false } });
+    const off = await siteFetch(s.slug, "/");
+    expect(await off.text()).toBe("<p>x</p>");
+    expect(on.headers.get("etag")).not.toBe(off.headers.get("etag"));
+    const head = await siteFetch(s.slug, "/", { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+  });
+});
+
+describe("Built with omee badge: API", () => {
+  it("PATCH /v1/sites/{slug} hides and shows it immediately, no republish", async () => {
+    const u = await newUser();
+    const s = await publish(u.key, undefined, { "index.html": "<p>y</p>" });
+    expect(((await (await api(`/v1/sites/${s.slug}`, u.key)).json()) as any).badge).toBe(true);
+
+    const off = await api(`/v1/sites/${s.slug}`, u.key, { method: "PATCH", json: { badge: false } });
+    expect(off.status).toBe(200);
+    expect(((await off.json()) as any).badge).toBe(false);
+    expect(await (await siteFetch(s.slug, "/")).text()).toBe("<p>y</p>");
+    expect(((await (await api("/v1/sites", u.key)).json()) as any).sites[0].badge).toBe(false);
+
+    const on = await api(`/v1/sites/${s.slug}`, u.key, { method: "PATCH", json: { badge: true } });
+    expect(((await on.json()) as any).badge).toBe(true);
+    expect(count(await (await siteFetch(s.slug, "/")).text())).toBe(1);
+  });
+
+  it("rejects bad input and other people's sites", async () => {
+    const u = await newUser();
+    const other = await newUser();
+    const s = await publish(u.key, undefined, { "index.html": "<p>z</p>" });
+    expect((await api(`/v1/sites/${s.slug}`, u.key, { method: "PATCH", json: { badge: "no" } })).status).toBe(400);
+    expect((await api(`/v1/sites/${s.slug}`, u.key, { method: "PATCH", json: {} })).status).toBe(400);
+    expect((await api(`/v1/sites/${s.slug}`, other.key, { method: "PATCH", json: { badge: false } })).status).toBe(404);
+  });
+
+  it("anonymous sites always show it; the claim token cannot turn it off; claiming unlocks the setting", async () => {
+    const a = await makeAnon({ "index.html": "<p>anon</p>" });
+    expect(count(await (await siteFetch(a.slug, "/")).text())).toBe(1);
+    expect(((await (await api(`/v1/sites/${a.slug}`, a.claimToken)).json()) as any).badge).toBe(true);
+    const denied = await api(`/v1/sites/${a.slug}`, a.claimToken, { method: "PATCH", json: { badge: false } });
+    expect(denied.status).toBe(403);
+    expect(((await denied.json()) as any).error.message).toContain("claim");
+    // Even a stored 0 does not hide it while the site is unclaimed.
+    await e.DB.prepare("UPDATE sites SET badge = 0 WHERE slug = ?").bind(a.slug).run();
+    expect(count(await (await siteFetch(a.slug, "/")).text())).toBe(1);
+    await e.DB.prepare("UPDATE sites SET badge = 1 WHERE slug = ?").bind(a.slug).run();
+
+    const u = await newUser();
+    expect((await api(`/v1/sites/${a.slug}/claim`, u.key, { method: "POST", json: { claimToken: a.claimToken } })).status).toBe(200);
+    expect(count(await (await siteFetch(a.slug, "/")).text())).toBe(1); // still on after claiming
+    expect((await api(`/v1/sites/${a.slug}`, u.key, { method: "PATCH", json: { badge: false } })).status).toBe(200);
+    expect(await (await siteFetch(a.slug, "/")).text()).toBe("<p>anon</p>");
+  });
+});
+
+describe("Built with omee badge: dashboard", () => {
+  it("Settings shows the card; the toggle needs the form token and flips the live page", async () => {
+    const o = await ownerWithSite({ "index.html": "<p>d</p>" });
+    const settings = await (await dash(`/sites/${o.slug}/settings`, o.cookie)).text();
+    expect(settings).toContain("omee badge");
+    expect(settings).toContain("Hide the badge");
+    expect(await (await dash(`/sites/${o.slug}`, o.cookie)).text()).toContain("Shown");
+
+    expect((await post(`/sites/${o.slug}/badge`, o.cookie, { badge: "off" }, { csrf: "bad" })).status).toBe(403);
+    expect(count(await (await siteFetch(o.slug, "/")).text())).toBe(1);
+
+    const r = await post(`/sites/${o.slug}/badge`, o.cookie, { badge: "off" });
+    expect(r.status).toBe(303);
+    expect(r.headers.get("location")).toBe(`/sites/${o.slug}/settings?badge=off#badge`);
+    expect(await (await siteFetch(o.slug, "/")).text()).toBe("<p>d</p>");
+    const after = await (await dash(`/sites/${o.slug}/settings?badge=off`, o.cookie)).text();
+    expect(after).toContain("Badge hidden");
+    expect(after).toContain("Show the badge");
+
+    expect((await post(`/sites/${o.slug}/badge`, o.cookie, { badge: "on" })).status).toBe(303);
+    expect(count(await (await siteFetch(o.slug, "/")).text())).toBe(1);
+  });
+
+  it("the claim page says the badge can be hidden after claiming", async () => {
+    const a = await makeAnon({ "index.html": "<p>c</p>" });
+    const cookie = await dashLogin(`${uniq("c")}@example.com`);
+    expect(await (await dash(`/claim/${a.claimToken}`, cookie)).text()).toContain("Built with omee");
+  });
+});

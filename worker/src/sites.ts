@@ -1,3 +1,4 @@
+import { badgeOn, withBadge } from "./badge";
 import { authOrigin, hosts, nowSec, siteHost } from "./config";
 import { signToken, verifyToken } from "./crypto";
 import { appDb, errorResponse, handleData, jsonResponse } from "./data-routes";
@@ -133,16 +134,22 @@ async function serveStatic(req: Request, env: Env, site: Site, url: URL): Promis
   else candidates.push(`${path}/index.html`);
 
   const cache = site.mode === "restricted" ? "private, no-store" : "public, max-age=60";
+  const badge = badgeOn(site);
   const respond = async (key: string, status: number): Promise<Response | null> => {
     const obj = await env.SITES.get(prefix + key);
     if (!obj) return null;
+    const contentType = obj.httpMetadata?.contentType ?? "application/octet-stream";
+    const html = badge && /^text\/html\b/i.test(contentType);
     const headers = new Headers({
-      "content-type": obj.httpMetadata?.contentType ?? "application/octet-stream",
+      "content-type": contentType,
       "cache-control": cache,
       "x-content-type-options": "nosniff",
-      etag: obj.httpEtag,
+      // The badge changes the bytes, so it gets its own validator; toggling it must not reuse a cached body.
+      etag: html ? `"${obj.etag}-b"` : obj.httpEtag,
     });
-    return new Response(req.method === "HEAD" ? null : obj.body, { status, headers });
+    if (req.method === "HEAD") return new Response(null, { status, headers });
+    const res = new Response(obj.body, { status, headers });
+    return html ? withBadge(res, env, site.slug) : res;
   };
 
   for (const key of candidates) {

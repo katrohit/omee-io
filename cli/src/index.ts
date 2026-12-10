@@ -267,6 +267,7 @@ async function cmdPublish(a: Args): Promise<void> {
     console.log(`anonymous=true expires=${exp}`);
     console.log(`claim=${state.claimUrl}`);
     console.log("This site is deleted in 24 hours unless claimed. Give the human the claim link (it is a secret), or run `omee login <email>` then `omee publish` again.");
+    console.log("Anonymous sites show a small \"Built with omee\" badge; once claimed, it can be hidden (omee badge <slug> off).");
   }
 }
 
@@ -385,6 +386,17 @@ async function cmdAccess(a: Args): Promise<void> {
   } else throw new CliError("usage", "omee access get|set <slug>");
 }
 
+async function cmdBadge(a: Args): Promise<void> {
+  const [slug, want] = a.pos;
+  need(slug, "slug: omee badge <slug> [on|off]");
+  let r: any;
+  if (want === undefined) r = await call("GET", `/v1/sites/${enc(slug)}`);
+  else if (want === "on" || want === "off") r = await call("PATCH", `/v1/sites/${enc(slug)}`, { json: { badge: want === "on" } });
+  else throw new CliError("usage", "omee badge <slug> [on|off]");
+  console.log(r.badge ? `the "Built with omee" badge is shown on ${r.url}` : `the "Built with omee" badge is hidden on ${r.url}`);
+  console.log(`badge=${r.badge ? "on" : "off"}`);
+}
+
 async function cmdKeys(a: Args): Promise<void> {
   const [sub, arg] = a.pos;
   if (sub === "list") {
@@ -468,6 +480,7 @@ const HELP = `omee: publish folders, control access, store page data
   omee access set <slug> --mode public|restricted [--emails a@x.com,b@y.com] [--domains y.com] [--methods magic,otp,password,google] [--password pw] [--notify]
   omee access set <slug> --methods magic                  change only the sign-in methods
   omee access set <slug> --methods password --password pw   turn on the shared site password (8+ characters)
+  omee badge <slug> [on|off]            show or hide the "Built with omee" badge (on by default; always on for anonymous sites)
   omee keys list|create <label>|revoke <id>
   omee data list <slug> <col> [--where '[["f","==",1]]'] [--limit n] [--order field:asc]
   omee data get|set|update|delete <slug> <col> <id> [--json '{...}']
@@ -494,6 +507,8 @@ async function main(): Promise<void> {
       return cmdUsage();
     case "access":
       return cmdAccess({ ...a, pos: a.pos });
+    case "badge":
+      return cmdBadge(a);
     case "keys":
       return cmdKeys(a);
     case "data":
