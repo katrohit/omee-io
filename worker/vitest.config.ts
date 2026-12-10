@@ -14,6 +14,7 @@ export default defineConfig(async () => {
             ORIGIN_PASSTHROUGH: "app",
             ACCOUNT_QUOTA_BYTES: "20000",
             ADMIN_EMAIL: "admin@example.com",
+            ADMIN_LOGINS: "owner@example.com",
             GOOGLE_MOCK: "1",
             GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com",
             GOOGLE_CLIENT_SECRET: "test-client-secret",

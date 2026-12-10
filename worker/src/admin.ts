@@ -1,6 +1,6 @@
 /**
  * Operator usage panel at ROOT_DOMAIN/admin. Read-only. Visible only to a signed-in account whose
- * email is listed in ADMIN_EMAIL (comma separated); everyone else gets the ordinary not-found page.
+ * email is listed in ADMIN_LOGINS (comma separated; falls back to ADMIN_EMAIL when unset); everyone else gets the ordinary not-found page.
  * Renders HTML body fragments; dashboard.ts wraps them in the page layout.
  */
 import { ANON_EMAIL, nowSec, siteUrl } from "./config";
@@ -13,7 +13,7 @@ const esc = escapeHtml;
 const when = (sec: number | null | undefined): string => (sec ? `${new Date(sec * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC` : "never");
 
 export function isAdmin(env: Env, email: string): boolean {
-  const list = (env.ADMIN_EMAIL ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const list = (env.ADMIN_LOGINS?.trim() || env.ADMIN_EMAIL || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
   return list.includes(email.toLowerCase());
 }
 

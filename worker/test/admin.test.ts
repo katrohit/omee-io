@@ -1,14 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { api, newUser, publish, randIp, uniq } from "./helpers";
+import { isAdmin } from "../src/admin";
 import { dash, dashLogin } from "./dash-helpers";
 
-// vitest.config.ts sets ADMIN_EMAIL = admin@example.com.
+// vitest.config.ts: ADMIN_EMAIL (notifications only) = admin@example.com, ADMIN_LOGINS (panel access) = owner@example.com.
 const adminCookie = async () => {
-  await newUser("admin@example.com");
-  return dashLogin("admin@example.com");
+  await newUser("owner@example.com");
+  return dashLogin("owner@example.com");
 };
 
 describe("admin panel", () => {
+  it("uses ADMIN_LOGINS, falling back to ADMIN_EMAIL when unset", async () => {
+    expect(isAdmin({ ADMIN_LOGINS: "A@x.com, b@x.com", ADMIN_EMAIL: "n@x.com" } as any, "a@x.com")).toBe(true);
+    expect(isAdmin({ ADMIN_LOGINS: "a@x.com", ADMIN_EMAIL: "n@x.com" } as any, "n@x.com")).toBe(false);
+    expect(isAdmin({ ADMIN_EMAIL: "n@x.com" } as any, "n@x.com")).toBe(true);
+    expect(isAdmin({} as any, "n@x.com")).toBe(false);
+  });
+
+  it("does not grant access to the notification-only ADMIN_EMAIL when ADMIN_LOGINS is set", async () => {
+    await newUser("admin@example.com");
+    expect((await dash("/admin", await dashLogin("admin@example.com"))).status).toBe(404);
+  });
+
   it("is invisible to non-admins and signed-out visitors", async () => {
     const u = await newUser();
     const cookie = await dashLogin(u.email);

@@ -2,7 +2,7 @@
 # Pushes deployment credentials and config into a GitHub *environment*, so nothing lives in the repo.
 #   secrets:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SESSION_SECRET (generated once), EMAIL_API_KEY (if set),
 #              GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (if both set)
-#   variables: D1_DATABASE_ID, ADMIN_EMAIL (if set)
+#   variables: D1_DATABASE_ID, ADMIN_EMAIL, ADMIN_LOGINS (if set)
 # Values are read from the environment or the gitignored ./.dev.vars and worker/.dev.vars (root wins) and are never printed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -34,6 +34,9 @@ fi
 
 if [ -n "${ADMIN_EMAIL:-}" ]; then
   gh variable set ADMIN_EMAIL --env "$ENVIRONMENT" --repo "$REPO" --body "$ADMIN_EMAIL" >/dev/null && echo "variable ADMIN_EMAIL -> $ENVIRONMENT"
+fi
+if [ -n "${ADMIN_LOGINS:-}" ]; then
+  gh variable set ADMIN_LOGINS --env "$ENVIRONMENT" --repo "$REPO" --body "$ADMIN_LOGINS" >/dev/null && echo "variable ADMIN_LOGINS -> $ENVIRONMENT"
 fi
 
 if [ -n "${D1_DATABASE_ID:-}" ]; then
