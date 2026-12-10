@@ -1,9 +1,17 @@
-import { hosts } from "./config";
+import { gtmContainerId, hosts } from "./config";
 import { CLI_SOURCE } from "./generated/cli-source";
 import { abuseHtml, exampleHtml, privacyHtml, securityTxt, termsHtml } from "./legal";
 import type { Env } from "./types";
 
-const html = (root: string, scheme: string, api: string) => `<!doctype html>
+// Google Tag Manager, home page only, and only when GTM_CONTAINER_ID is set and valid. This is Google's standard head snippet
+// (dataLayer init, then async injection of gtm.js), placed after the page content and skipped entirely when the browser sends
+// Do Not Track or Global Privacy Control. What the container fires (GA4 etc.) is configured in GTM. No <noscript> iframe, so
+// the page stays free of external resources when JavaScript is off. The id is validated against /^GTM-[A-Z0-9]{4,12}$/ and
+// JSON-encoded, so it cannot break out of the script.
+const analyticsSnippet = (id: string) =>
+  `<script>(function(w,d,s,l,i){var n=navigator;if(n.doNotTrack==="1"||w.doNotTrack==="1"||n.globalPrivacyControl)return;w[l]=w[l]||[];w[l].push({"gtm.start":new Date().getTime(),event:"gtm.js"});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!="dataLayer"?"&l="+l:"";j.async=true;j.src="https://www.googletagmanager.com/gtm.js?id="+i+dl;f.parentNode.insertBefore(j,f)})(window,document,"script","dataLayer",${JSON.stringify(id)})</script>\n`;
+
+const html = (root: string, scheme: string, api: string, ga: string | null) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>omee: hosting for your agent</title>
 <meta name="description" content="Instant hosting for what your agent makes: PDFs, web pages, quizzes, apps, spec sheets, JSON and more. One command, one link. Invite people by email. Free.">
@@ -85,7 +93,7 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
 <p><span class="k">Install:</span> <a href="/install.sh">${scheme}://${root}/install.sh</a></p>
 <p><span class="k">API:</span> ${scheme}://${api}/v1</p>
 </div>
-<p class="small">This page is plain HTML. The only script is the copy button.</p>
+<p class="small">This page is plain HTML. ${ga ? "Its scripts are the copy button and a visit counter (Google Tag Manager) that stays off if your browser sends Do Not Track or Global Privacy Control. See the privacy page." : "The only script is the copy button."}</p>
 </section>
 
 <section aria-labelledby="faq">
@@ -112,7 +120,7 @@ function wire(id,get,label,done){var b=document.getElementById(id);if(!b)return;
 wire("copy",function(){return document.getElementById("prompt").textContent},"Copy prompt for your agent","Copied!");
 wire("copyinstall",function(){return document.getElementById("install").textContent},"Copy","Copied!");
 </script>
-</body></html>`;
+${ga ? analyticsSnippet(ga) : ""}</body></html>`;
 
 const llms = (root: string, scheme: string, api: string) => `# omee
 
@@ -286,7 +294,7 @@ export function handleHome(req: Request, env: Env): Response {
   const url = new URL(req.url);
   const headers = { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };
   if (url.pathname === "/terms" || url.pathname === "/abuse" || url.pathname === "/privacy") {
-    const body = url.pathname === "/terms" ? termsHtml() : url.pathname === "/privacy" ? privacyHtml() : abuseHtml();
+    const body = url.pathname === "/terms" ? termsHtml() : url.pathname === "/privacy" ? privacyHtml(gtmContainerId(env) !== null) : abuseHtml();
     return new Response(body, { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
   }
   if (url.pathname === "/.well-known/security.txt") {
@@ -305,7 +313,7 @@ export function handleHome(req: Request, env: Env): Response {
     return new Response(installScript(`${h.scheme}://${h.root}`), { headers: { ...headers, "content-type": "text/x-shellscript; charset=utf-8" } });
   }
   if (url.pathname === "/" || url.pathname === "/index.html") {
-    return new Response(html(h.root, h.scheme, h.api), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+    return new Response(html(h.root, h.scheme, h.api, gtmContainerId(env)), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
   }
   return new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
 }
