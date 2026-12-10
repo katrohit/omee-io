@@ -19,6 +19,7 @@ import {
 import { issueLink, linkLimitsOk, respondWithLink } from "./auth";
 import { RESERVED_SLUGS, authOrigin, googleEnabled, hosts, siteUrl } from "./config";
 import { serveAsset } from "./assets";
+import { adminBody, isAdmin } from "./admin";
 import { appDb } from "./data-routes";
 import type { CallCtx, DocRecord } from "./app-do";
 import { escapeHtml } from "./email";
@@ -70,7 +71,7 @@ const redirect = (to: string, status = 302, extra: Record<string, string> = {}):
 const when = (sec: number | null | undefined): string => (sec ? `${new Date(sec * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC` : "never");
 const whenMs = (ms: number): string => when(Math.floor(ms / 1000));
 
-type Nav = "sites" | "keys" | "connect" | null;
+type Nav = "sites" | "keys" | "connect" | "admin" | null;
 
 const SIDE_SITES = 25;
 const SIDE_KEYS = 8;
@@ -97,6 +98,7 @@ async function sidebar(c: Ctx, nav: Nav): Promise<string> {
 <a class="cta" href="/connect"${nav === "connect" ? ' aria-current="page"' : ""}><span aria-hidden="true">+</span>New site</a>
 <details data-k="sites"${sitesOpen ? " open" : ""}><summary${nav === "sites" && !c.cur ? ' class="on"' : ""}><a href="/sites">Sites</a><span class="count">${sites.results.length}</span></summary><ul>${siteItems || '<li><span class="mut n">No sites yet</span></li>'}</ul>${siteMore}</details>
 <details data-k="keys"${nav === "keys" ? " open" : ""}><summary${nav === "keys" ? ' class="on"' : ""}><a href="/keys"${nav === "keys" ? ' aria-current="page"' : ""}>API keys</a><span class="count">${active.length}</span></summary><ul>${keyItems || '<li><span class="mut n">No active keys</span></li>'}</ul><a class="more" href="/keys">Manage keys</a></details>
+${isAdmin(c.env, s.email) ? `<a class="navlink${nav === "admin" ? " on" : ""}" href="/admin"${nav === "admin" ? ' aria-current="page"' : ""}>Admin</a>` : ""}
 </nav><div class="me"><span>${esc(s.email)}</span>${await form(c, "/logout", '<button class="alt sm" type="submit">Sign out</button>', "inline")}</div></aside>`;
 }
 
@@ -234,6 +236,12 @@ async function route(c: Ctx): Promise<Response | null> {
   if (path === "/logout-all" && method === "POST") return logout(c, true);
 
   if (segs[0] === "claim" && segs.length === 2) return method === "GET" ? claimGet(c, segs[1]) : method === "POST" ? claimPost(c, segs[1]) : notFound(c);
+
+  if (segs[0] === "admin") {
+    if (method !== "GET" || !isAdmin(c.env, session.email)) return notFound(c);
+    const r = await adminBody(c.env, segs.slice(1), url);
+    return r ? page(c, r.title, r.body, 200, "admin") : notFound(c);
+  }
 
   if (path === "/connect" && method === "GET") return page(c, "Connect an agent", `${connectCard(c, "What do you want to create?")}`, 200, "connect");
 

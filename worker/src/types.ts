@@ -12,6 +12,8 @@ export interface Env {
   EMAIL_FROM?: string;
   /** Where new-signup notifications go. Unset = no notification. Set from the GitHub Production environment. */
   ADMIN_EMAIL?: string;
+  /** Comma-separated sign-in emails allowed into /admin. Unset = falls back to ADMIN_EMAIL. */
+  ADMIN_LOGINS?: string;
   /** Comma-separated subdomain labels served by their DNS origin instead of the Worker (e.g. "app"). */
   ORIGIN_PASSTHROUGH?: string;
   /** Google OAuth web client. If either is unset there is no Google button and /oauth/google/* is 404. */

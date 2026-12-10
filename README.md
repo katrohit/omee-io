@@ -111,7 +111,8 @@ Deploys run from GitHub Actions (`.github/workflows/deploy.yml`): every push to 
 | secret | `EMAIL_API_KEY` | Resend key. Without it no sign-in email is sent in production |
 | secret | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional. Google OAuth web client (see [scripts/google-setup.md](scripts/google-setup.md)); no Google button unless both are set |
 | variable | `D1_DATABASE_ID` | the `omee` D1 database id |
-| variable | `ADMIN_EMAIL` | optional. Gets an email ("New omee signup: ...") whenever a new account is created. Needs `EMAIL_API_KEY` to actually send |
+| variable | `ADMIN_EMAIL` | optional. Gets an email ("New omee signup: ...") whenever a new account is created. Needs `EMAIL_API_KEY` to actually send. Can be a send-only address. |
+| variable | `ADMIN_LOGINS` | optional. Comma-separated emails you can sign in with that may open the usage panel at `/admin`. Falls back to `ADMIN_EMAIL` when unset |
 
 One-time bootstrap (idempotent): `scripts/setup.sh` creates the D1 database and R2 bucket, applies migrations and adds the wildcard DNS record, then `scripts/sync-github-env.sh` pushes credentials and config into the GitHub environment. R2 must be enabled once in the Cloudflare dashboard.
 
