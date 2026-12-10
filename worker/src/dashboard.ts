@@ -94,9 +94,9 @@ async function sidebar(c: Ctx, nav: Nav): Promise<string> {
     .join("");
   const sitesOpen = nav === "sites" || nav === null;
   return `<aside class="side" id="sidebar" aria-label="Dashboard"><a class="brand" href="/sites"><span class="logo" aria-hidden="true">o</span>omee</a><nav aria-label="Main">
+<a class="cta" href="/connect"${nav === "connect" ? ' aria-current="page"' : ""}><span aria-hidden="true">+</span>New site</a>
 <details data-k="sites"${sitesOpen ? " open" : ""}><summary${nav === "sites" && !c.cur ? ' class="on"' : ""}><a href="/sites">Sites</a><span class="count">${sites.results.length}</span></summary><ul>${siteItems || '<li><span class="mut n">No sites yet</span></li>'}</ul>${siteMore}</details>
 <details data-k="keys"${nav === "keys" ? " open" : ""}><summary${nav === "keys" ? ' class="on"' : ""}><a href="/keys"${nav === "keys" ? ' aria-current="page"' : ""}>API keys</a><span class="count">${active.length}</span></summary><ul>${keyItems || '<li><span class="mut n">No active keys</span></li>'}</ul><a class="more" href="/keys">Manage keys</a></details>
-<a class="navlink${nav === "connect" ? " on" : ""}" href="/connect"${nav === "connect" ? ' aria-current="page"' : ""}>Connect an agent</a>
 </nav><div class="me"><span>${esc(s.email)}</span>${await form(c, "/logout", '<button class="alt sm" type="submit">Sign out</button>', "inline")}</div></aside>`;
 }
 
@@ -235,7 +235,7 @@ async function route(c: Ctx): Promise<Response | null> {
 
   if (segs[0] === "claim" && segs.length === 2) return method === "GET" ? claimGet(c, segs[1]) : method === "POST" ? claimPost(c, segs[1]) : notFound(c);
 
-  if (path === "/connect" && method === "GET") return page(c, "Connect an agent", `<div class="head"><h1>Connect an agent</h1></div>${connectCard(c, "Tell your agent")}`, 200, "connect");
+  if (path === "/connect" && method === "GET") return page(c, "Connect an agent", `${connectCard(c, "What do you want to create?")}`, 200, "connect");
 
   if (segs[0] === "keys") {
     if (segs.length === 1 && method === "GET") return keysGet(c);
@@ -381,7 +381,7 @@ function connectCard(c: Ctx, heading: string): string {
   const h = hosts(c.env);
   const root = `${h.scheme}://${h.root}`;
   const prompt = `Read ${root}/llms.txt, then publish what you just made to omee and send me the link.`;
-  return `<div class="card onboard"><h2>${heading}</h2><p class="mut">Tell your agent:</p>${copyRow(prompt, `<code>${esc(prompt)}</code>`, "Copy prompt")}<p class="mut">No agent handy? Install the CLI (needs Node 20+), then run <code>omee publish ./folder</code>:</p>${copyRow(`curl -fsSL ${root}/install.sh | sh`)}<p class="mut">Agents: full instructions are at <a href="/llms.txt">/llms.txt</a>.</p></div>`;
+  return `<div class="card onboard hero"><h2>${heading}</h2><p class="mut">Describe it to your coding agent. Paste this and it publishes the result here:</p>${copyRow(prompt, `<code>${esc(prompt)}</code>`, "Copy prompt")}<p class="mut small">No agent handy? Install the CLI (needs Node 20+), then run <code>omee publish ./folder</code>:</p>${copyRow(`curl -fsSL ${root}/install.sh | sh`)}<p class="mut">Agents: full instructions are at <a href="/llms.txt">/llms.txt</a>.</p></div>`;
 }
 
 async function sitesPage(c: Ctx, message: string | null = null, status = 200, slugValue = ""): Promise<Response> {
@@ -394,7 +394,7 @@ async function sitesPage(c: Ctx, message: string | null = null, status = 200, sl
           return `<a class="card site" href="${esc(sitePath(encodeURIComponent(site.slug)))}"><div class="t"><span>${esc(site.slug)}</span><span class="pill${restricted ? "" : " ok"}">${restricted ? "Restricted" : "Public"}</span></div><div class="m">${site.current_version ? `Published ${esc(when(published))}` : "Nothing published yet"}</div><div class="m">${docs} doc${docs === 1 ? "" : "s"}${restricted ? ` · ${allowed} allowed` : ""}</div></a>`;
         })
         .join("")}</div>`
-    : connectCard(c, "Publish your first site");
+    : "";
   const totalDocs = rows.reduce((a, r) => a + r.docs, 0);
   const live = rows.filter((r) => r.site.current_version).length;
   const stats = rows.length
@@ -405,7 +405,7 @@ async function sitesPage(c: Ctx, message: string | null = null, status = 200, sl
     "/sites",
     `<label for="slug">Name (optional)</label><input id="slug" type="text" name="slug" value="${esc(slugValue)}" placeholder="my-site" pattern="[a-z][a-z0-9-]{2,40}" autocomplete="off"><p class="mut">Lowercase letters, digits and dashes. Leave empty for a generated name.</p><button class="brand" type="submit">Create site</button>`,
   );
-  return page(c, "Sites", `<div class="head"><h1>Sites</h1></div>${msg(message)}${stats}${cards}<div class="card" id="new"><h2>New site</h2>${create}</div>`, status, "sites");
+  return page(c, "Sites", `${msg(message)}${connectCard(c, "What do you want to create?")}${rows.length ? '<div class="head"><h1>Your sites</h1></div>' : ""}${stats}${cards}<details class="card" id="new"${message ? " open" : ""}><summary>Or start an empty site</summary>${create}</details>`, status, "sites");
 }
 
 const sitesGet = (c: Ctx): Promise<Response> => sitesPage(c);
