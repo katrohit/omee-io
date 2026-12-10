@@ -23,16 +23,20 @@ export function badgeHtml(env: Env, slug: string): string {
   const href = `${rootOrigin(env)}/?ref=badge&site=${encodeURIComponent(slug)}`;
   const id = BADGE_ID;
   const css =
-    `#${id},#${id} *{all:initial;box-sizing:border-box}` +
-    `#${id}{position:fixed;right:12px;bottom:12px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;` +
-    `padding:6px 10px 6px 7px;border-radius:999px;background:#111;color:#fff;border:1px solid rgba(255,255,255,.14);` +
-    `box-shadow:0 2px 10px rgba(0,0,0,.18);font:500 12px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;` +
-    `letter-spacing:.01em;text-decoration:none;cursor:pointer;opacity:.92;transition:opacity .15s,transform .15s}` +
-    `#${id}:hover{opacity:1;transform:translateY(-1px)}` +
+    `#${id},#${id} *{all:initial;box-sizing:border-box;cursor:pointer!important;user-select:none;-webkit-user-select:none}` +
+    `#${id}{position:fixed;right:16px;bottom:16px;z-index:2147483647;display:inline-flex;align-items:center;gap:7px;` +
+    `padding:7px 12px 7px 8px;border-radius:999px;background:rgba(17,17,17,.92);color:#fff;border:1px solid rgba(255,255,255,.12);` +
+    `-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 4px 16px rgba(0,0,0,.2),0 1px 2px rgba(0,0,0,.2);` +
+    `font:500 12px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.01em;text-decoration:none;` +
+    `-webkit-font-smoothing:antialiased;opacity:.94;transition:opacity .15s,transform .15s,box-shadow .15s}` +
+    `#${id}:hover{opacity:1;transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.26),0 1px 2px rgba(0,0,0,.2)}` +
+    `#${id}:active{transform:translateY(0)}` +
     `#${id}:focus-visible{outline:2px solid #6aa1ff;outline-offset:2px}` +
-    `#${id} .o{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;` +
+    `#${id} .o{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;` +
     `background:#fff;color:#111;font:700 11px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}` +
-    `#${id} .t{color:#fff;font:inherit}#${id} b{color:#fff;font:inherit;font-weight:700}` +
+    `#${id} .t{color:rgba(255,255,255,.85);font:inherit}#${id} b{color:#fff;font:inherit;font-weight:700}` +
+    `@media (max-width:480px){#${id}{right:10px;bottom:10px}}` +
+    `@media (prefers-reduced-motion:reduce){#${id}{transition:none}}` +
     `@media print{#${id}{display:none}}`;
   return `<style>${css}</style><a id="${id}" href="${href}" target="_blank" rel="noopener" aria-label="Built with omee (opens omee.io in a new tab)"><span class="o" aria-hidden="true">o</span><span class="t">Built with <b>omee</b></span></a>`;
 }
