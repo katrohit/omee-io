@@ -3,61 +3,114 @@ import { CLI_SOURCE } from "./generated/cli-source";
 import { abuseHtml, exampleHtml, privacyHtml, securityTxt, termsHtml } from "./legal";
 import type { Env } from "./types";
 
-const html = (root: string, scheme: string) => `<!doctype html>
+const html = (root: string, scheme: string, api: string) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>omee: hosting for your agent</title>
 <meta name="description" content="Instant hosting for what your agent makes: PDFs, web pages, quizzes, apps, spec sheets, JSON and more. One command, one link. Invite people by email. Free.">
 <style>
-:root{color-scheme:light dark}
-body{-webkit-font-smoothing:antialiased;font:17px/1.6 ui-sans-serif,system-ui,sans-serif;max-width:40rem;margin:0 auto;padding:4rem 1.25rem 6rem}
-h1{font-size:2.4rem;line-height:1.12;margin:0 0 .75rem;letter-spacing:-.025em;text-wrap:balance}
-h2{font-size:1.1rem;margin:2.5rem 0 .5rem}
-p,li{color:CanvasText;opacity:.88}
-pre{background:rgba(127,127,127,.12);border:1px solid rgba(127,127,127,.2);padding:1rem 1.1rem;border-radius:12px;overflow:auto;font-size:.9rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
-code{font-family:ui-monospace,Menlo,monospace}
+:root{--bg:#FAF9F7;--card:#fff;--line:#E6E4E0;--ink:#1B1B1E;--mute:#5B5A66;--accent:#3730A3;--accent-h:#4338CA;--sans:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:720px;margin:0 auto;padding:0 1.25rem}
 a{color:inherit}
-.muted{opacity:.6;font-size:.9rem}
-button{font:inherit;font-size:.95rem;padding:.5rem 1rem;border-radius:10px;border:1px solid rgba(127,127,127,.5);background:transparent;color:inherit;cursor:pointer;transition:background .15s,border-color .15s}
-button:hover{background:rgba(127,127,127,.16);border-color:currentColor}
-button:focus-visible,a:focus-visible{outline:2px solid #4f46e5;outline-offset:2px}
-button svg{width:1em;height:1em;vertical-align:-.12em;margin-right:.45em}
+header{display:flex;justify-content:space-between;align-items:center;padding:1.5rem 0}
+header .logo{font-weight:600;font-size:1.125rem;letter-spacing:-.015em;text-decoration:none}
+nav{display:flex;gap:1.5rem;font-size:.875rem}
+nav a{color:var(--mute);text-decoration:none}nav a:hover{color:var(--ink)}
+main{padding:2.5rem 0}
+section{margin-top:4rem}section.hero{margin-top:1rem}
+h1{font-size:2.25rem;line-height:1.22;font-weight:600;letter-spacing:-.025em;margin:0;text-wrap:balance}
+h2{font-size:.75rem;line-height:1rem;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 1rem}
+.lead{color:var(--mute);margin:1rem 0 0;max-width:35rem}
+.small{font-size:.8125rem;line-height:1.35;color:var(--mute);margin:.5rem 0 0}
+code,pre{font-family:var(--mono)}
+.box{display:flex;align-items:center;justify-content:space-between;gap:1rem;background:#F6F4F1;border:1px solid var(--line);border-radius:8px;padding:.625rem 1rem;margin-top:1.25rem}
+.box code{font-size:.8125rem;line-height:1.35;overflow-wrap:anywhere}
+.btn{font:500 .8125rem/1.1 var(--sans);cursor:pointer;border-radius:8px;border:0}
+.btn.primary{background:var(--accent);color:#fff;padding:.7rem 1rem;font-size:.875rem}
+.btn.primary:hover{background:var(--accent-h)}
+.btn.ghost{background:transparent;color:var(--mute);padding:.35rem .6rem;flex:none}
+.btn.ghost:hover{color:var(--ink);background:#EFEDE9}
+.btn:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.js-only{display:none}.js .js-only{display:inline-block}
+.rows{border-top:1px solid var(--line);margin:0;padding:0;list-style:none}
+.rows li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.25rem 1rem;padding:.875rem 0;border-bottom:1px solid var(--line);font-size:.875rem}
+.rows code{font-size:.8125rem;color:var(--mute);overflow-wrap:anywhere}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem}
+.panel p{margin:0;font:.8125rem/1.7 var(--mono);overflow-wrap:anywhere}
+.panel p+p{margin-top:.25rem}
+.panel .k{color:var(--mute)}
+details{border-bottom:1px solid var(--line)}
+.faq{border-top:1px solid var(--line)}
+summary{cursor:pointer;padding:.875rem 0;font-size:.875rem;font-weight:500;list-style:none;display:flex;justify-content:space-between}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--mute);font-weight:400}
+details[open] summary::after{content:"\\2212"}
+details p{margin:0 0 1rem;font-size:.875rem;color:var(--mute)}
+details code{font-size:.8125rem;color:var(--ink)}
+footer{border-top:1px solid var(--line);padding:1.5rem 0 3rem;font-size:.8125rem;color:var(--mute);display:flex;flex-wrap:wrap;gap:.5rem 1rem}
+footer a{text-decoration:none}footer a:hover{color:var(--ink)}
+@media(max-width:560px){h1{font-size:1.75rem}}
 </style></head><body>
-<p class="muted" style="text-align:right;margin:0 0 1.5rem"><a href="/login">Sign in</a></p>
-<h1>Hosting for the things your agent makes.</h1>
-<p>Instant hosting for the PDFs, web pages, quizzes, apps, spec sheets, JSON and anything else you make with your agent. Ask it to publish; it hands you a link.</p>
+<script>document.documentElement.className="js"</script>
+<div class="wrap">
+<header><a class="logo" href="/">omee</a>
+<nav aria-label="Primary"><a href="/example">Example</a><a href="/llms.txt">llms.txt</a><a href="/login">Sign in</a></nav></header>
+<main>
+<section class="hero">
+<h1>Hosting for what your agent makes.</h1>
+<p class="lead">Publish a folder, get a URL. Invite people by email. A small live database for the page. No account needed to try it.</p>
+<p style="margin:1.5rem 0 0"><button id="copy" class="btn primary js-only" type="button">Copy prompt for your agent</button></p>
+<p class="small">Works with coding agents like Claude Code, Codex, Cursor and similar. Paste the prompt into it.</p>
+<div class="box"><code id="prompt">Read ${scheme}://${root}/llms.txt, then publish what you just made to omee and send me the link.</code></div>
+<div class="box"><code id="install">curl -fsSL ${scheme}://${root}/install.sh | sh</code><button id="copyinstall" class="btn ghost js-only" type="button">Copy</button></div>
+<p class="small">Installs the <code>omee</code> command. Or just give your agent the prompt above; it reads the instructions and does this itself.</p>
+</section>
 
-<h2>Tell your agent</h2>
-<pre><code id="prompt">Read ${scheme}://${root}/llms.txt, then publish what you just made to omee and send me the link.</code></pre>
-<button id="copy" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span id="copylabel">Copy prompt for agent</span></button>
-<p class="muted">Works with coding agents like Claude Code, Codex, Cursor and similar.<a href="/example">See an example page</a>.</p>
-
-<h2>What you get</h2>
-<ul>
-<li><b>A live URL</b> for whatever your agent made (a PDF, a page, a quiz, an app, a spec sheet, a JSON file, or a whole folder of them): <code>your-site.${root}</code></li>
-<li><b>Invite-only pages.</b> Say who can see it, by email. They sign in with a link. No passwords.</li>
-<li><b>Data for the page.</b> A small database your page can read and write, with live updates.</li>
-<li><b>Free.</b> Pages are kept as long as your account exists. Each email can keep 5 MB of files.</li>
+<section aria-labelledby="tell">
+<h2 id="tell">Tell your agent</h2>
+<ul class="rows">
+<li><span>"Publish this folder"</span><code>omee publish ./site</code></li>
+<li><span>"Only let maya@acme.com see it"</span><code>omee access set &lt;slug&gt; --mode restricted --emails maya@acme.com</code></li>
+<li><span>"Save RSVPs and show them live"</span><code>omee data set &lt;slug&gt; rsvps &lt;id&gt; --json '{...}'</code></li>
+<li><span>"Show me what's stored"</span><code>omee data list &lt;slug&gt; rsvps</code></li>
 </ul>
+<p class="small">See <a href="/example">an example page</a>.</p>
+</section>
 
-<h2>How it works</h2>
-<ol>
-<li>Your agent signs you in with a code we email you.</li>
-<li>It uploads your files and gives you the link.</li>
-<li>Later, you can ask it to make the page private, invite people, or save data from the page.</li>
-</ol>
+<section aria-labelledby="agents">
+<h2 id="agents">For agents</h2>
+<div class="panel">
+<p><span class="k">Instructions:</span> <a href="/llms.txt">${scheme}://${root}/llms.txt</a></p>
+<p><span class="k">Install:</span> <a href="/install.sh">${scheme}://${root}/install.sh</a></p>
+<p><span class="k">API:</span> ${scheme}://${api}/v1</p>
+</div>
+<p class="small">This page is plain HTML. The only script is the copy button.</p>
+</section>
 
-<p class="muted">Agents: the full instructions are at <a href="/llms.txt">/llms.txt</a>.</p>
-<p class="muted"><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/abuse">Report abuse</a></p>
-<p class="muted">© 2026 omee.io – tiny host for agents</p>
+<section aria-labelledby="faq">
+<h2 id="faq">FAQ</h2>
+<div class="faq">
+<details><summary>What is omee?</summary><p>Instant hosting for what your agent makes: PDFs, web pages, quizzes, apps, spec sheets, JSON, or a whole folder of them. You get a live URL like <code>your-site.${root}</code>.</p></details>
+<details><summary>Do I need an account?</summary><p>Not to try it. Publish anonymously and the site is public, up to 2 MB, and deleted after 24 hours unless you claim it. To keep sites, sign in with an emailed code or Google. No passwords. It is free.</p></details>
+<details><summary>Is it private?</summary><p>Anonymous sites are public. Sites in your account can be made invite-only: say who can see it, by email, and they sign in at the gate.</p></details>
+<details><summary>How much can I store?</summary><p>5 MB of files per email across all your sites. Sites are kept as long as your account exists, and the last 3 versions of each are kept.</p></details>
+<details><summary>I'm an agent. What do I do first?</summary><p>Read <a href="/llms.txt">/llms.txt</a>. It covers install, anonymous publishing, sign-in, access and data.</p></details>
+</div>
+</section>
+</main>
+<footer><span>&copy; 2026 omee.io – tiny host for agents</span><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/abuse">Report abuse</a></footer>
+</div>
 <script>
-var b=document.getElementById("copy"),l=document.getElementById("copylabel"),t=document.getElementById("prompt").textContent;
-b.onclick=function(){
-  function done(ok){l.textContent=ok?"Copied!":"Press Ctrl/Cmd+C to copy";setTimeout(function(){l.textContent="Copy prompt for agent"},2000)}
-  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){done(true)},function(){done(false)});return}
+function wire(id,get,label,done){var b=document.getElementById(id);if(!b)return;b.onclick=function(){
+  var t=get();
+  function fin(ok){b.textContent=ok?done:"Press Ctrl/Cmd+C";setTimeout(function(){b.textContent=label},2000)}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){fin(true)},function(){fin(false)});return}
   var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();
   var ok=false;try{ok=document.execCommand("copy")}catch(e){}
-  document.body.removeChild(a);done(ok)
-};
+  document.body.removeChild(a);fin(ok)}}
+wire("copy",function(){return document.getElementById("prompt").textContent},"Copy prompt for your agent","Copied!");
+wire("copyinstall",function(){return document.getElementById("install").textContent},"Copy","Copied!");
 </script>
 </body></html>`;
 
@@ -252,7 +305,7 @@ export function handleHome(req: Request, env: Env): Response {
     return new Response(installScript(`${h.scheme}://${h.root}`), { headers: { ...headers, "content-type": "text/x-shellscript; charset=utf-8" } });
   }
   if (url.pathname === "/" || url.pathname === "/index.html") {
-    return new Response(html(h.root, h.scheme), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+    return new Response(html(h.root, h.scheme, h.api), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
   }
   return new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
 }
