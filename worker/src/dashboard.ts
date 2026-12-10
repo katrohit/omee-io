@@ -563,20 +563,16 @@ async function settingsPage(c: Ctx, site: Site, message: string | null = null, s
   );
 }
 
-/** Settings card: what the badge looks like, where it shows, and one button to flip it. */
+/** Settings card: one setting, one switch. */
 async function badgeCard(c: Ctx, site: Site, message: string | null): Promise<string> {
   const on = site.badge;
-  const demo = `<div class="badge-demo${on ? "" : " off"}" aria-hidden="true"><span class="cap">Your page</span><span class="omee-badge"><span class="o">o</span>Built with <b>omee</b></span></div>`;
   const toggle = await form(
     c,
     sitePath(site.slug, "/badge"),
-    `<input type="hidden" name="badge" value="${on ? "off" : "on"}"><button class="${on ? "alt" : "brand"}" type="submit">${on ? "Hide the badge" : "Show the badge"}</button>`,
+    `<input type="hidden" name="badge" value="${on ? "off" : "on"}"><button class="alt sm" type="submit">${on ? "Hide" : "Show"}</button>`,
   );
   const state = on ? '<span class="pill ok">Shown</span>' : '<span class="pill">Hidden</span>';
-  const words = on
-    ? "A small <b>Built with omee</b> link sits in the bottom-right corner of every page on this site. It helps other people find omee. Hide it any time; the change is live on the next page load, no republish needed."
-    : "The badge is hidden on every page of this site. Show it again to credit omee and help other people find it.";
-  return `<div class="card" id="badge"><div class="head"><h2>omee badge</h2>${state}</div>${msg(message, "ok")}<p class="mut">${words}</p>${demo}${toggle}</div>`;
+  return `<div class="card" id="badge">${msg(message, "ok")}<div class="setting"><div><h2>Built with omee badge ${state}</h2><p class="mut">A small link in the bottom-right corner of every page. Takes effect on the next page load.</p></div>${toggle}</div></div>`;
 }
 
 async function badgePost(c: Ctx, site: Site): Promise<Response> {

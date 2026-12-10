@@ -9,16 +9,17 @@ const html = (root: string, scheme: string) => `<!doctype html>
 <meta name="description" content="Instant hosting for what your agent makes: PDFs, web pages, quizzes, apps, spec sheets, JSON and more. One command, one link. Invite people by email. Free.">
 <style>
 :root{color-scheme:light dark}
-body{font:17px/1.6 ui-sans-serif,system-ui,sans-serif;max-width:40rem;margin:0 auto;padding:4rem 1.25rem 6rem}
-h1{font-size:2.2rem;line-height:1.15;margin:0 0 .5rem}
+body{-webkit-font-smoothing:antialiased;font:17px/1.6 ui-sans-serif,system-ui,sans-serif;max-width:40rem;margin:0 auto;padding:4rem 1.25rem 6rem}
+h1{font-size:2.4rem;line-height:1.12;margin:0 0 .75rem;letter-spacing:-.025em;text-wrap:balance}
 h2{font-size:1.1rem;margin:2.5rem 0 .5rem}
 p,li{color:CanvasText;opacity:.88}
-pre{background:rgba(127,127,127,.14);padding:1rem;border-radius:8px;overflow:auto;font-size:.9rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+pre{background:rgba(127,127,127,.12);border:1px solid rgba(127,127,127,.2);padding:1rem 1.1rem;border-radius:12px;overflow:auto;font-size:.9rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 code{font-family:ui-monospace,Menlo,monospace}
 a{color:inherit}
 .muted{opacity:.6;font-size:.9rem}
-button{font:inherit;font-size:.95rem;padding:.45rem .9rem;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
-button:hover{background:rgba(127,127,127,.18)}
+button{font:inherit;font-size:.95rem;padding:.5rem 1rem;border-radius:10px;border:1px solid rgba(127,127,127,.5);background:transparent;color:inherit;cursor:pointer;transition:background .15s,border-color .15s}
+button:hover{background:rgba(127,127,127,.16);border-color:currentColor}
+button:focus-visible,a:focus-visible{outline:2px solid #4f46e5;outline-offset:2px}
 button svg{width:1em;height:1em;vertical-align:-.12em;margin-right:.45em}
 </style></head><body>
 <p class="muted" style="text-align:right;margin:0 0 1.5rem"><a href="/login">Sign in</a></p>
