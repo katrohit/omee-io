@@ -73,3 +73,9 @@ export const ANON_TOKEN_PREFIX = "omee_anon_";
 export const anonQuotaBytes = (env: Env): number => intOr(env.ANON_QUOTA_BYTES, 2 * 1024 * 1024);
 export const anonCreatesPerHour = (env: Env): number => intOr(env.ANON_CREATES_PER_HOUR, 5);
 export const anonMaxLive = (env: Env): number => intOr(env.ANON_MAX_LIVE, 2000);
+
+/** GTM container id for the home page, or null when unset or malformed (then no tag code is emitted at all). */
+export function gtmContainerId(env: Env): string | null {
+  const v = (env.GTM_CONTAINER_ID ?? "").trim();
+  return /^GTM-[A-Z0-9]{4,12}$/.test(v) ? v : null;
+}
