@@ -118,7 +118,7 @@ describe("Built with omee badge: dashboard", () => {
     const o = await ownerWithSite({ "index.html": "<p>d</p>" });
     const settings = await (await dash(`/sites/${o.slug}/settings`, o.cookie)).text();
     expect(settings).toContain("omee badge");
-    expect(settings).toContain("Hide the badge");
+    expect(settings).toContain(">Hide</button>");
     expect(await (await dash(`/sites/${o.slug}`, o.cookie)).text()).toContain("Shown");
 
     expect((await post(`/sites/${o.slug}/badge`, o.cookie, { badge: "off" }, { csrf: "bad" })).status).toBe(403);
@@ -130,7 +130,7 @@ describe("Built with omee badge: dashboard", () => {
     expect(await (await siteFetch(o.slug, "/")).text()).toBe("<p>d</p>");
     const after = await (await dash(`/sites/${o.slug}/settings?badge=off`, o.cookie)).text();
     expect(after).toContain("Badge hidden");
-    expect(after).toContain("Show the badge");
+    expect(after).toContain(">Show</button>");
 
     expect((await post(`/sites/${o.slug}/badge`, o.cookie, { badge: "on" })).status).toBe(303);
     expect(count(await (await siteFetch(o.slug, "/")).text())).toBe(1);

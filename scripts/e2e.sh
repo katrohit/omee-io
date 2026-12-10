@@ -69,17 +69,17 @@ URL=$(echo "$OUT" | sed -n 's/^url=//p'); SLUG=$(echo "$URL" | sed -E 's#https?:
 [ -n "$SLUG" ] || die "publish gave no url: $OUT"
 SITE="http://$SLUG.localhost:$PORT"
 [ "$(c -o /dev/null -w '%{http_code}' "$SITE/")" = "200" ] || die "site not served"
-c "$SITE/" | grep -q "<title>RSVP</title>" || die "wrong page content"
+c "$SITE/" | grep "<title>RSVP</title>" >/dev/null || die "wrong page content"
 $OMEE publish "$TMP/rsvp" | grep -q "no changes" || die "republish should be a no-op"
 [ -f "$TMP/rsvp/.omee/state.json" ] || die "state.json not written"
 pass "published $SLUG and republish is a no-op"
 
 # 2b. "Built with omee" badge: on by default, hidden and shown again from the CLI with no republish
-c "$SITE/" | grep -q 'id="omee-badge"' || die "badge missing by default"
+c "$SITE/" | grep 'id="omee-badge"' >/dev/null || die "badge missing by default"
 $OMEE badge "$SLUG" off | tail -1 | grep -q "badge=off" || die "badge off"
-c "$SITE/" | grep -q 'id="omee-badge"' && die "badge still shown after off"
+c "$SITE/" | grep 'id="omee-badge"' >/dev/null && die "badge still shown after off"
 $OMEE badge "$SLUG" on | tail -1 | grep -q "badge=on" || die "badge on"
-c "$SITE/" | grep -q 'id="omee-badge"' || die "badge not shown after on"
+c "$SITE/" | grep 'id="omee-badge"' >/dev/null || die "badge not shown after on"
 pass "badge on by default; omee badge off/on takes effect without republish"
 
 # 3. Restrict to one invited email
@@ -164,14 +164,14 @@ DSLUG="dash-$RANDOM"
 [ "$(c -b "$DJAR" -o /dev/null -w '%{http_code}' -X POST "$ROOTURL/sites" -H "origin: $ROOTURL" --data-urlencode "slug=$DSLUG")" = "403" ] || die "POST without csrf must be 403"
 [ "$(c -b "$DJAR" -o /dev/null -w '%{http_code}' -X POST "$ROOTURL/sites" -H "origin: http://evil.example" --data-urlencode "csrf=$TOK" --data-urlencode "slug=$DSLUG")" = "403" ] || die "foreign Origin must be 403"
 [ "$(c -b "$DJAR" -o /dev/null -w '%{http_code}' -X POST "$ROOTURL/sites" -H "origin: $ROOTURL" --data-urlencode "csrf=$TOK" --data-urlencode "slug=$DSLUG")" = "303" ] || die "create site should redirect"
-c -b "$DJAR" "$ROOTURL/sites" | grep -q "$DSLUG" || die "new site not listed"
+c -b "$DJAR" "$ROOTURL/sites" | grep "$DSLUG" >/dev/null || die "new site not listed"
 pass "site created in the dashboard; missing token and foreign Origin are 403"
 
 # 11. create an API key in the dashboard; it is shown once
 TOK=$(c -b "$DJAR" "$ROOTURL/keys" | csrf_for /keys); [ -n "$TOK" ] || die "no csrf token on /keys"
 KEY=$(c -b "$DJAR" -X POST "$ROOTURL/keys" -H "origin: $ROOTURL" --data-urlencode "csrf=$TOK" --data-urlencode "label=e2e" | grep -o 'omee_[A-Za-z0-9_-]\{20,\}' | head -1)
 [ -n "$KEY" ] || die "no key shown"
-if c -b "$DJAR" "$ROOTURL/keys" | grep -q "$KEY"; then die "key shown again on reload"; fi
+if c -b "$DJAR" "$ROOTURL/keys" | grep "$KEY" >/dev/null; then die "key shown again on reload"; fi
 mkdir -p "$TMP/home2"; printf '%s\n' "$KEY" > "$TMP/home2/credentials"; chmod 600 "$TMP/home2/credentials"
 OMEE2="env OMEE_HOME=$TMP/home2 node $ROOT/cli/dist/index.js"
 $OMEE2 whoami | tail -1 | grep -q "email=$D_OWNER" || die "dashboard key does not authenticate"
@@ -216,10 +216,10 @@ PAGE=$(c -b "$DJAR" "$ROOTURL$DOC")
 TOK=$(echo "$PAGE" | csrf_for "$DOC"); VER=$(echo "$PAGE" | tr '\n' ' ' | sed -n 's/.*name="version" value="\([0-9]*\)".*/\1/p')
 [ -n "$TOK" ] && [ -n "$VER" ] || die "no csrf/version on the document page"
 [ "$(c -b "$DJAR" -o /dev/null -w '%{http_code}' -X POST "$ROOTURL$DOC" -H "origin: $ROOTURL" --data-urlencode "csrf=$TOK" --data-urlencode "version=$VER" --data-urlencode 'json={"name":"Ada (edited)","attending":true}')" = "303" ] || die "dashboard document save"
-c -b "$GJAR" "$DSITE/.omee/data/entries" | grep -q "Ada (edited)" || die "edit not visible to the page"
+c -b "$GJAR" "$DSITE/.omee/data/entries" | grep "Ada (edited)" >/dev/null || die "edit not visible to the page"
 STALE=$(c -b "$DJAR" -o /dev/null -w '%{http_code}' -X POST "$ROOTURL$DOC" -H "origin: $ROOTURL" --data-urlencode "csrf=$TOK" --data-urlencode "version=$VER" --data-urlencode 'json={"name":"stale","attending":true}')
 [ "$STALE" = "409" ] || die "stale save should be 409, got $STALE"
-c -b "$GJAR" "$DSITE/.omee/data/entries" | grep -q "stale" && die "stale edit must not be saved"
+c -b "$GJAR" "$DSITE/.omee/data/entries" | grep "stale" >/dev/null && die "stale edit must not be saved"
 pass "edited a document in the dashboard; the page sees it; a stale edit is a 409"
 
 # 15. an un-invited Google account sees No access; open-as-owner gives a viewer session
@@ -270,7 +270,7 @@ SIZE=$(wc -c < "$F" | tr -d ' '); SHA=$(sha256sum "$F" | cut -d' ' -f1)
 FIN=$(c -X POST "$OMEE_API/v1/sites/curl-only/finalize" -H "Authorization: Bearer $CKEY" -H 'content-type: application/json' -H 'x-omee-upload: upload12345' \
   -d "{\"files\":[{\"path\":\"index.html\",\"size\":$SIZE,\"contentType\":\"text/html\",\"sha256\":\"$SHA\"}]}")
 [ "$(echo "$FIN" | jq -r .unchanged)" = "false" ] || die "curl-only finalize: $FIN"
-c "http://curl-only.localhost:$PORT/" | grep -q "hi from curl" || die "curl-only site is not served"
+c "http://curl-only.localhost:$PORT/" | grep "hi from curl" >/dev/null || die "curl-only site is not served"
 [ "$(c -X PATCH "$OMEE_API/v1/sites/curl-only/access" -H "Authorization: Bearer $CKEY" -H 'content-type: application/json' -d '{"mode":"restricted","allowedEmails":["a@x.com"],"notify":false}' | jq -r .mode)" = "restricted" ] || die "curl-only access"
 pass "curl-only: register, create site, publish, restrict, all with plain REST calls"
 
@@ -281,8 +281,8 @@ ASLUG=$(echo "$AOUT" | sed -n 's#^url=https\?://\([^.]*\)\..*#\1#p')
 [[ "$ASLUG" =~ ^[a-z]+-[a-z]+-[a-z]+$ ]] || die "anonymous publish gave no three-word slug: $AOUT"
 echo "$AOUT" | grep -q '^anonymous=true expires=' || die "anonymous publish did not report the expiry"
 echo "$AOUT" | grep -q '^claim=.*/claim/omee_anon_' || die "anonymous publish did not print a claim link"
-c "http://$ASLUG.localhost:$PORT/" | grep -q "<h1>anon</h1>" || die "anonymous site is not served"
-c "http://$ASLUG.localhost:$PORT/" | grep -q 'id="omee-badge"' || die "anonymous site should always show the badge"
+c "http://$ASLUG.localhost:$PORT/" | grep "<h1>anon</h1>" >/dev/null || die "anonymous site is not served"
+c "http://$ASLUG.localhost:$PORT/" | grep 'id="omee-badge"' >/dev/null || die "anonymous site should always show the badge"
 $OMEE publish "$TMP/anonsite" | grep -q "claimed $ASLUG" || die "logged-in publish should claim the anonymous site"
 [ "$(c -H "Authorization: Bearer $(cat "$OMEE_HOME/credentials")" "$OMEE_API/v1/sites/$ASLUG" | jq -r .expiresAt)" = "null" ] || die "claimed site should no longer expire"
 pass "anonymous publish: three-word slug, 24h expiry, claim link, badge shown, claimed by signing in"
