@@ -7,7 +7,7 @@ export const apiUrl = (p: string) => `http://api.${ROOT}${p}`;
 export const authUrl = (p: string) => `http://auth.${ROOT}${p}`;
 export const siteUrl = (slug: string, p = "/") => `http://${slug}.${ROOT}${p}`;
 /** Page text without the injected "Built with omee" badge, for exact-body assertions. */
-export const noBadge = (html: string): string => html.replace(/<style>#omee-badge[\s\S]*?<\/style><a id="omee-badge"[\s\S]*?<\/a>/, "");
+export const noBadge = (html: string): string => html.replace(/<style>#omee-badge[\s\S]*?<\/style><aside id="omee-badge"[\s\S]*?<\/aside>/, "");
 export const originOf = (slug: string) => `http://${slug}.${ROOT}`;
 
 let n = 0;

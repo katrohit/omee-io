@@ -28,7 +28,7 @@ omee access set <slug> --mode restricted --emails friend@example.com
 
 ## "Built with omee" badge
 
-Every HTML page a site serves gets a small **Built with omee** link pinned to the bottom-right corner, linking to `omee.io/?ref=badge&site=<slug>`. It is added at serve time (just before `</body>`, or at the end of a page without one), never written into the site's files, so switching it takes effect on the next request with no republish. It is a plain link with scoped CSS (`#omee-badge`, reset with `all: initial`), no script, hidden when printing; non-HTML files are untouched.
+Every HTML page a site serves gets a small white **Built with omee** pill pinned to the bottom-right corner. Hover, tap or keyboard focus opens a compact card (site address, Live, version, and a **Publish your own** link to `omee.io/?ref=badge&site=<slug>`); on an invite-only site the card instead shows the signed-in viewer's email and a **Sign out** link (`/.omee/logout`). It is added at serve time (just before `</body>`, or at the end of a page without one), never written into the site's files, so switching it takes effect on the next request with no republish. It is one scoped `<style>` plus one element (`#omee-badge`, reset with `all: initial`), no script, no external fonts or requests, hidden when printing; non-HTML files are untouched.
 
 - **Anonymous sites always show it**; the claim token cannot turn it off.
 - **Sites in an account show it by default** (including sites created before the badge existed, and anonymous sites after they are claimed). The owner can hide it: dashboard **Settings → omee badge**, `omee badge <slug> off`, or `PATCH /v1/sites/{slug} {"badge": false}`. `GET /v1/sites[/{slug}]` reports `badge` (true when it is shown).

@@ -1,11 +1,11 @@
 import { SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, apiUrl, newUser, noBadge, publish, randIp, sha256, siteFetch, uniq } from "./helpers";
+import { api, apiUrl, newUser, noBadge, publish, randIp, restrictedSite, sha256, siteFetch, uniq } from "./helpers";
 import { dash, dashLogin, ownerWithSite, post } from "./dash-helpers";
 
 const e = env as any;
-const BADGE = '<a id="omee-badge"';
+const BADGE = '<aside id="omee-badge"';
 const count = (s: string) => s.split(BADGE).length - 1;
 
 async function makeAnon(files: Record<string, string>) {
@@ -34,8 +34,8 @@ describe("Built with omee badge: serving", () => {
     expect(count(html)).toBe(1);
     expect(html.indexOf(BADGE)).toBeLessThan(html.indexOf("</body>"));
     expect(html.indexOf("<main>hi</main>")).toBeLessThan(html.indexOf(BADGE));
-    expect(html).toContain(`href="http://localhost:8787/?ref=badge&site=${s.slug}"`);
-    expect(html).toContain("Built with <b>omee</b>");
+    expect(html).toContain(`href="http://localhost:8787/?ref=badge&amp;site=${s.slug}"`);
+    expect(html).toContain("Built with omee</span>");
     expect(noBadge(html)).toBe("<!doctype html><html><body><main>hi</main></body></html>");
     // Non-HTML files are untouched.
     expect(await (await siteFetch(s.slug, "/app.css")).text()).toBe("body{}");
@@ -64,6 +64,58 @@ describe("Built with omee badge: serving", () => {
     const head = await siteFetch(s.slug, "/", { method: "HEAD" });
     expect(head.status).toBe(200);
     expect(await head.text()).toBe("");
+  });
+});
+
+describe("Built with omee badge: design", () => {
+  it("public pages get the collapsed pill and the details card with only real data, no script or external requests", async () => {
+    const u = await newUser();
+    const s = await publish(u.key, undefined, { "index.html": "<p>design</p>" });
+    const html = await (await siteFetch(s.slug, "/")).text();
+    expect(html).toContain("Built with omee</span>");
+    expect(html).toContain("Published by an agent on omee");
+    expect(html).toContain(`${s.slug}.`);
+    expect(html).toContain('class="d"></span>Live');
+    expect(html).toMatch(/class="v">v[0-9a-z]{6}</);
+    expect(html).toContain("Publish your own");
+    expect(html).toContain(":focus-within");
+    expect(html).toContain("prefers-reduced-motion");
+    expect(html).toContain("safe-area-inset-bottom");
+    expect(html).toContain("cursor:pointer!important");
+    expect(html).not.toContain("Sign out");
+    expect(html).not.toContain("Invite-only");
+    expect(html).not.toContain("Dismiss");
+    const badge = html.slice(html.indexOf("<style>#omee-badge"));
+    expect(badge).not.toContain("<script");
+    expect(badge).not.toContain("@import");
+    expect(badge).not.toContain("fonts.googleapis");
+  });
+
+  it("anonymous sites show the same card", async () => {
+    const a = await makeAnon({ "index.html": "<p>a</p>" });
+    const html = await (await siteFetch(a.slug, "/")).text();
+    expect(html).toContain("Published by an agent on omee");
+    expect(html).toContain("Live");
+  });
+
+  it("invite-only pages show the signed-in viewer's email and a Sign out link, and no pitch", async () => {
+    const v = await restrictedSite({}, 1);
+    const res = await siteFetch(v.slug, "/", { cookie: v.cookies[0] });
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    const html = await res.text();
+    expect(count(html)).toBe(1);
+    expect(html).toContain("Invite-only");
+    expect(html).toContain(`>${v.viewers[0]}</span>`);
+    expect(html).toContain('href="/.omee/logout"');
+    expect(html).not.toContain("Publish your own");
+    expect(html).not.toContain("Published by an agent");
+  });
+
+  it("escapes a hostile viewer email", async () => {
+    const { badgeHtml } = await import("../src/badge");
+    const html = badgeHtml(e, { slug: "x", version: "01ABCDEF", viewer: "<img src=x onerror=alert(1)>\"'" });
+    expect(html).not.toContain("<img");
+    expect(html).toContain("&lt;img");
   });
 });
 
