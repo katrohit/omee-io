@@ -30,8 +30,8 @@ describe("cli distribution", () => {
   });
   it("home has a copy-prompt button", async () => {
     const t = await (await SELF.fetch(`${root}/`)).text();
-    expect(t).toContain("Copy prompt for agent");
-    expect(t).toContain("© 2026 omee.io – tiny host for agents");
+    expect(t).toContain("Copy prompt for your agent");
+    expect(t).toContain("&copy; 2026 omee.io – tiny host for agents");
     expect(t).toContain('id="prompt"');
   });
   it("llms.txt documents a curl-only REST path", async () => {
