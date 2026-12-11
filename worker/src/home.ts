@@ -1,6 +1,6 @@
 import { gtmContainerId, hosts } from "./config";
 import { CLI_SOURCE } from "./generated/cli-source";
-import { abuseHtml, exampleHtml, privacyHtml, securityTxt, termsHtml } from "./legal";
+import { abuseHtml, privacyHtml, securityTxt, termsHtml } from "./legal";
 import { THEME_CSS_BASE, THEME_CSS_FOOTER, themeFooter, themeHeader } from "./theme";
 import type { Env } from "./types";
 
@@ -71,7 +71,7 @@ ${themeHeader}
 <li><span>"Save RSVPs and show them live"</span><code>omee data set &lt;slug&gt; rsvps &lt;id&gt; --json '{...}'</code></li>
 <li><span>"Show me what's stored"</span><code>omee data list &lt;slug&gt; rsvps</code></li>
 </ul>
-<p class="small">See <a href="/example">an example page</a>.</p>
+<p class="small">Read the <a href="/llms.txt">docs</a>, or see <a href="https://devtools.omee.io">an example site</a>.</p>
 </section>
 
 <section aria-labelledby="agents">
@@ -287,9 +287,6 @@ export function handleHome(req: Request, env: Env): Response {
   }
   if (url.pathname === "/.well-known/security.txt") {
     return new Response(securityTxt(h.root, h.scheme), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
-  }
-  if (url.pathname === "/example") {
-    return new Response(exampleHtml(), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
   }
   if (url.pathname === "/llms.txt") {
     return new Response(llms(h.root, h.scheme, h.api), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });

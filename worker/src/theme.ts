@@ -1,4 +1,4 @@
-// Shared look for the public root-host pages (home, /terms, /privacy, /abuse, /example):
+// Shared look for the public root-host pages (home, /terms, /privacy, /abuse):
 // tokens, base type, header and footer. Plain CSS strings, no scripts, no external fonts.
 
 export const THEME_CSS_BASE = `:root{--bg:#FAF9F7;--card:#fff;--line:#E6E4E0;--ink:#1B1B1E;--mute:#5B5A66;--accent:#3730A3;--accent-h:#4338CA;--sans:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
@@ -18,6 +18,6 @@ export const THEME_CSS_FOOTER = `footer{border-top:1px solid var(--line);padding
 footer a{text-decoration:none}footer a:hover{color:var(--ink)}`;
 
 export const themeHeader = `<header><a class="logo" href="/">omee</a>
-<nav aria-label="Primary"><a href="/example">Example</a><a href="/llms.txt">llms.txt</a><a href="/login">Sign in</a></nav></header>`;
+<nav aria-label="Primary"><a href="/llms.txt">Docs</a><a href="https://devtools.omee.io">Example</a><a href="/login">Sign in</a></nav></header>`;
 
 export const themeFooter = `<footer><span>&copy; 2026 omee.io – tiny host for agents</span><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/abuse">Report abuse</a></footer>`;

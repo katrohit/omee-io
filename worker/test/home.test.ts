@@ -93,8 +93,8 @@ describe("home page analytics (Google Tag Manager)", () => {
     expect(t).not.toMatch(/g\(\s*["']event/);
     expect(t).not.toMatch(/<(link|img|iframe)\b/);
     expect(t).not.toMatch(/<script[^>]*\bsrc=/);
-    // the only external URL anywhere in the document is the gtm.js loader
-    const urls = [...t.matchAll(/https?:\/\/(?![a-z.]*localhost)[^"'\s)<]+/gi)].map((m) => m[0]);
+    // the only external URL anywhere in the document is the gtm.js loader (plain <a> links to our own devtools.omee.io example site are navigation, not loads)
+    const urls = [...t.matchAll(/https?:\/\/(?![a-z.]*localhost)(?!devtools\.omee\.io)[^"'\s)<]+/gi)].map((m) => m[0]);
     expect(urls).toEqual(["https://www.googletagmanager.com/gtm.js?id="]);
     expect(t.lastIndexOf("</main>")).toBeLessThan(t.indexOf("googletagmanager"));
     expect(t.length).toBeLessThan(15000);
