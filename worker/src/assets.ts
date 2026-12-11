@@ -1,8 +1,48 @@
 /** The dashboard's one stylesheet and one script, served by the Worker (CSP: style-src 'self'; script-src 'self'). */
 
 /* Tokens: warm canvas, white cards on hairlines, one indigo accent. Webfonts are not loaded (the CSP has no font-src), so Geist and JetBrains Mono apply when installed and the system stacks otherwise. */
-export const APP_CSS = `:root{color-scheme:light dark;--fg:#1c1b19;--bg:#faf9f7;--panel:#fff;--side:#faf9f7;--mut:#6b6862;--line:#e6e4e0;--card:#f3f2ef;--acc:#1c1b19;--on:#fff;--brand:#3730a3;--brand-h:#4338ca;--brand-soft:#eeedfb;--err:#b42318;--ok:#047857;--live:#10b981;--warn:#b45309;--amber:#f59e0b;--ink:#1c1b19;--ink-fg:#ecebe8;--shadow:0 1px 2px rgba(28,27,25,.04);--side-w:15rem;--r1:4px;--r2:8px;--r3:12px;--sans:Geist,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
-@media (prefers-color-scheme:dark){:root{--fg:#ecebe8;--bg:#141413;--panel:#1b1a19;--side:#141413;--mut:#a09d96;--line:#2b2a28;--card:#232220;--acc:#ecebe8;--on:#141413;--brand:#a5a0ff;--brand-h:#bbb7ff;--brand-soft:#26244a;--err:#ff8b7e;--ok:#34d399;--live:#34d399;--warn:#fbbf24;--amber:#fbbf24;--ink:#0d0d0c;--ink-fg:#ecebe8;--shadow:none}}
+export const TOKENS_CSS = `:root{color-scheme:light dark;--fg:#1c1b19;--bg:#faf9f7;--panel:#fff;--side:#faf9f7;--mut:#6b6862;--line:#e6e4e0;--card:#f3f2ef;--acc:#1c1b19;--on:#fff;--brand:#3730a3;--brand-h:#4338ca;--brand-soft:#eeedfb;--err:#b42318;--ok:#047857;--live:#10b981;--warn:#b45309;--amber:#f59e0b;--ink:#1c1b19;--ink-fg:#ecebe8;--shadow:0 1px 2px rgba(28,27,25,.04);--side-w:15rem;--r1:4px;--r2:8px;--r3:12px;--sans:Geist,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root{--fg:#ecebe8;--bg:#141413;--panel:#1b1a19;--side:#141413;--mut:#a09d96;--line:#2b2a28;--card:#232220;--acc:#ecebe8;--on:#141413;--brand:#a5a0ff;--brand-h:#bbb7ff;--brand-soft:#26244a;--err:#ff8b7e;--ok:#34d399;--live:#34d399;--warn:#fbbf24;--amber:#fbbf24;--ink:#0d0d0c;--ink-fg:#ecebe8;--shadow:none}}`;
+
+/** The sign-in card shared by the owner login (linked as /assets/app.css) and the auth host (inlined by ui.ts). Uses only the tokens above. */
+export const AUTH_CSS = `.gate{--on-brand:#fff;--note-bg:#fffbeb;--note-line:#f3d98b;--note-fg:#7a4a03;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;padding:2rem 1rem}
+@media (prefers-color-scheme:dark){.gate{--on-brand:#141413;--note-bg:#2a2210;--note-line:#5c4a14;--note-fg:#fbbf24}}
+.gate-card{width:100%;max-width:25rem;background:var(--panel);border:1px solid var(--line);border-radius:var(--r3);padding:1.75rem;box-shadow:0 1px 2px rgba(28,27,25,.04),0 8px 24px rgba(55,48,163,.05)}
+.gate-brand{display:inline-flex;align-items:center;gap:.55rem;font-weight:650;font-size:1.1rem;letter-spacing:-.02em;text-decoration:none;color:var(--fg);margin-bottom:1.25rem}
+.gate-logo{width:1.75rem;height:1.75rem;border-radius:var(--r2);background:var(--brand);color:var(--on-brand);display:inline-grid;place-items:center;font-size:.9rem;font-weight:700}
+.gate-card h1{font-size:1.35rem;line-height:1.3;margin:0 0 .4rem;font-weight:650;letter-spacing:-.02em;overflow-wrap:anywhere}
+.gate-card p{margin:.25rem 0 1rem;color:var(--mut);overflow-wrap:anywhere}
+.gate-card .slug,.gate-card .mono{font:500 .88em var(--mono);color:var(--fg)}
+.gate-card .slug{display:inline-block;max-width:100%;vertical-align:bottom;background:var(--card);border:1px solid var(--line);border-radius:var(--r1);padding:.05rem .35rem}
+.gate-card form{margin:0}
+.gate-card label{display:block;font-size:.82rem;font-weight:550;margin:.85rem 0 .3rem;color:var(--fg)}
+.gate-card input:not([type=hidden]){display:block;width:100%;height:2.5rem;margin:0;padding:0 .75rem;border:1px solid var(--line);border-radius:var(--r2);background:var(--panel);color:var(--fg);font:inherit}
+.gate-card input::placeholder{color:var(--mut);opacity:.8}
+.gate-card input:focus{outline:2px solid var(--brand);outline-offset:0;border-color:var(--brand)}
+.gate-card input.codein{height:3rem;text-align:center;font:600 1.5rem var(--mono);letter-spacing:.3em}
+.gate-card button,.gate-card .gbtn{display:flex;align-items:center;justify-content:center;width:100%;height:2.5rem;margin:.75rem 0 0;padding:0 .8rem;border:1px solid transparent;border-radius:var(--r2);background:var(--brand);color:var(--on-brand);font:inherit;font-weight:550;text-decoration:none;cursor:pointer;transition:background .15s,border-color .15s}
+.gate-card button:hover,.gate-card .gbtn:hover{background:var(--brand-h);opacity:1}
+.gate-card .ghost,.gate-card .ghost:hover{background:var(--panel);color:var(--fg);border-color:var(--line)}
+.gate-card .ghost:hover{border-color:var(--mut)}
+.gate-card :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.gate-card .gate-link{display:inline-block;color:var(--brand);font-weight:550;text-decoration:none}.gate-card .gate-link:hover{text-decoration:underline}
+.gate-or{display:flex;align-items:center;gap:.75rem;color:var(--mut);font-size:.85rem;margin:1rem 0 .25rem}
+.gate-or:before,.gate-or:after{content:"";flex:1;border-top:1px solid var(--line)}
+.gate-trust{margin:1.1rem 0 0!important;padding-top:.9rem;border-top:1px solid var(--line);font-size:.8rem;text-align:center}
+.gate-card .gate-notice{margin:0 0 1rem;padding:.65rem .8rem;border:1px solid var(--note-line);border-radius:var(--r2);background:var(--note-bg);color:var(--note-fg);font-size:.9rem;font-weight:500}
+.gate-notice p{margin:0;color:inherit}
+.gate-center{text-align:center}
+.gate-mail{width:2.75rem;height:2.75rem;margin:0 auto .9rem;border-radius:50%;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center}
+.gate-mail svg{width:1.3rem;height:1.3rem;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.gate-sub{margin-top:1rem;font-size:.9rem}
+.gate-card .code{font:600 1.6rem var(--mono);letter-spacing:.15em;text-align:center;margin:1rem 0;color:var(--fg)}
+.gate-card small{display:block;color:var(--mut);margin-top:.9rem;font-size:.8rem}
+.gate-foot{font-size:.8rem;color:var(--mut);display:flex;gap:1rem}
+.gate-foot a{text-decoration:none}.gate-foot a:hover{color:var(--fg);text-decoration:underline}
+@media (max-width:30rem){.gate{justify-content:flex-start;padding-top:1.25rem}.gate-card{padding:1.25rem}}
+`;
+
+export const APP_CSS = `${TOKENS_CSS}
 *{box-sizing:border-box}
 body{margin:0;-webkit-font-smoothing:antialiased;font:15px/1.5 var(--sans);color:var(--fg);background:var(--bg)}
 a{color:inherit}
@@ -167,7 +207,7 @@ main.narrow .btn{display:block}
 details.card>summary{cursor:pointer;font-weight:600;list-style:none}details.card>summary::-webkit-details-marker{display:none}details.card[open]>summary{margin-bottom:.5rem}
 .grid{display:grid;gap:.75rem}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-`;
+${AUTH_CSS}`;
 
 /** Progressive enhancement only: every page works without it (sidebar groups are native <details>, the mobile drawer is a checkbox). */
 export const APP_JS = `(function(){

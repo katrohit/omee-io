@@ -46,7 +46,7 @@ describe("google at the gate: acceptance 1-4", () => {
     expect(r.headers.get("location")).toBeNull();
     const html = await r.text();
     expect(html).toContain("No access");
-    expect(html).toContain(`${stranger} doesn't have access to this site`);
+    expect(html).toContain(`<span class="mono">${stranger}</span> doesn't have access to this site`);
     expect(html).toContain("Try a different Google account");
     expect(html).toContain("Use email link instead");
     for (const q of [

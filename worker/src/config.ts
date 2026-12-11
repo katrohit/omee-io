@@ -1,6 +1,9 @@
 import type { Env } from "./types";
 
 export const RESERVED_SLUGS = new Set(["api", "auth", "www", "admin", "app", "static", "mail"]);
+/** Lifetimes shown on the sign-in pages and enforced by auth.ts. */
+export const LINK_TTL_SEC = 15 * 60;
+export const OTP_TTL_SEC = 10 * 60;
 export const SLUG_RE = /^[a-z][a-z0-9-]{2,40}$/;
 
 export interface Hosts {

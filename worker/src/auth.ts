@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { accountHandoffUrl, ensureUser, siteHandoffUrl } from "./account";
-import { googleEnabled, hosts, nowSec } from "./config";
+import { googleEnabled, hosts, LINK_TTL_SEC, nowSec, OTP_TTL_SEC } from "./config";
 import { hashPassword, hmacB64u, normalizeUserCode, randomToken, sha256Hex, showUserCode, sixDigitCode, timingSafeEqual } from "./crypto";
 import { escapeHtml, isConsole, linkEmail, otpEmail, pickSender } from "./email";
 import { registerOAuth } from "./oauth";
@@ -9,11 +9,9 @@ import { resolveAccountReturn, resolveReturn } from "./redirects";
 import { EMAIL_RE } from "./services";
 import { canAccess, getSite, type Site } from "./site";
 import type { Env } from "./types";
-import { checkEmailPage, codeEntryPage, errorPage, notFoundPage, page, readBody, signinOptions, siteSigninOptions } from "./ui";
+import { checkEmailPage, codeEntryPage, errorPage, notFoundPage, notice, page, readBody, signinOptions, siteSigninOptions } from "./ui";
 
 export { resolveReturn, resolveAccountReturn } from "./redirects";
-
-const LINK_TTL_SEC = 15 * 60;
 
 export const authApp = new Hono<{ Bindings: Env }>();
 
@@ -82,7 +80,7 @@ function gatePage(env: Env, site: Site, ret: string, error?: string, status = 20
   });
   return page(
     `Sign in to ${site.slug}`,
-    `<h1>Sign in to ${escapeHtml(site.slug)}</h1>${options || "<p>Sign-in is not available for this page right now.</p>"}`,
+    `<h1>Sign in to view <span class="slug">${escapeHtml(site.slug)}</span></h1><p>This site is restricted. Sign in with an address that has access.</p>${options || "<p>Sign-in is not available for this page right now.</p>"}`,
     status,
     false, // the password form's success redirect leads to the site host, which form-action 'self' would block
   );
@@ -101,7 +99,10 @@ authApp.post("/access", async (c) => {
   const email = (body.email ?? "").trim().toLowerCase();
   const limitsOk = await linkLimitsOk(env, c.req.raw, email);
 
-  return respondWithLink(c, async () => {
+  const again = `/access?slug=${encodeURIComponent(slug)}${body.return ? `&return=${encodeURIComponent(body.return)}` : ""}`;
+  return respondWithLink(
+    c,
+    async () => {
     if (!limitsOk) return null;
     const site = await getSite(env, slug);
     // canAccess also enforces the site's allowed methods (the owner always passes).
@@ -113,12 +114,14 @@ authApp.post("/access", async (c) => {
       returnUrl: resolveReturn(env, slug, body.return, site.extra_hosts),
       label: slug,
     });
-  });
+    },
+    // Same page whether or not the address may enter. Resend re-posts the same form; the POST re-checks everything.
+    { done: () => checkEmailPage({ email, resend: { action: "/access", hidden: { slug, return: body.return ?? "", email } }, back: again }) },
+  );
 });
 
 // ------------------------------------------------------- emailed code (otp)
 
-const OTP_TTL_SEC = 10 * 60;
 const OTP_MAX_ATTEMPTS = 5;
 
 const otpHash = (env: Env, slug: string, email: string, code: string): Promise<string> => hmacB64u(env.SESSION_SECRET, `otp\n${slug}\n${email}\n${code}`);
@@ -159,7 +162,7 @@ authApp.post("/access/code/verify", async (c) => {
   const ret = site ? resolveReturn(env, slug, body.return, site.extra_hosts) : "";
   const wantsJson = (c.req.header("accept") ?? "").includes("application/json");
   const bad = () =>
-    wantsJson ? c.json({ ok: false }, 400) : codeEntryPage({ slug, email, ret, error: "That code is wrong or has expired. Check it and try again, or go back and ask for a new one.", status: 400 });
+    wantsJson ? c.json({ ok: false }, 400) : codeEntryPage({ slug, email, ret, error: "That code is wrong or has expired. Check it and try again, or ask for a new one.", status: 400 });
 
   const within = (await hit(env.DB, `otp:v:${slug}:${email}`, 20, 3600)) && (await hit(env.DB, `otp:ip:${clientIp(c.req.raw)}`, 60, 3600));
   if (!within || !site || !/^\d{6}$/.test(code) || !canAccess(site, email, "otp")) return bad();
@@ -220,7 +223,7 @@ authApp.get("/verify", (c) => {
   const token = c.req.query("token") ?? "";
   return page(
     "Continue",
-    `<h1>Continue to sign in</h1><form method="post" action="/verify"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit">Continue</button></form><small>If you did not ask for this, close this page.</small>`,
+    `<h1>Continue to sign in</h1><p>Confirm to finish signing in.</p><form method="post" action="/verify"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit">Continue</button></form><small>If you did not ask for this, close this page.</small>`,
     200,
     false,
   );
@@ -228,7 +231,7 @@ authApp.get("/verify", (c) => {
 
 authApp.post("/verify", async (c) => {
   const env = c.env;
-  const bad = () => page("Link expired", "<h1>This link is invalid or has expired</h1><p>Go back to the page and request a new one.</p>", 400, false);
+  const bad = () => page("Link expired", `<h1>This link is invalid or has expired</h1>${notice(`Sign-in links work once and expire in ${LINK_TTL_SEC / 60} minutes.`)}<p>Go back to the page and request a new one.</p>`, 400, false);
   const token = (await readBody(c)).token ?? "";
   if (!token || token.length > 200) return bad();
   const hash = await sha256Hex(token);
