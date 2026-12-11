@@ -1,29 +1,27 @@
-import { hosts } from "./config";
+import { gtmContainerId, hosts } from "./config";
 import { CLI_SOURCE } from "./generated/cli-source";
 import { abuseHtml, privacyHtml, securityTxt, termsHtml } from "./legal";
+import { THEME_CSS_BASE, THEME_CSS_FOOTER, themeFooter, themeHeader } from "./theme";
 import type { Env } from "./types";
 
-const html = (root: string, scheme: string, api: string) => `<!doctype html>
+// Google Tag Manager, home page only, and only when GTM_CONTAINER_ID is set and valid. This is Google's standard head snippet
+// (dataLayer init, then async injection of gtm.js), placed after the page content and skipped entirely when the browser sends
+// Do Not Track or Global Privacy Control. What the container fires (GA4 etc.) is configured in GTM. No <noscript> iframe, so
+// the page stays free of external resources when JavaScript is off. The id is validated against /^GTM-[A-Z0-9]{4,12}$/ and
+// JSON-encoded, so it cannot break out of the script.
+const analyticsSnippet = (id: string) =>
+  `<script>(function(w,d,s,l,i){var n=navigator;if(n.doNotTrack==="1"||w.doNotTrack==="1"||n.globalPrivacyControl)return;w[l]=w[l]||[];w[l].push({"gtm.start":new Date().getTime(),event:"gtm.js"});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!="dataLayer"?"&l="+l:"";j.async=true;j.src="https://www.googletagmanager.com/gtm.js?id="+i+dl;f.parentNode.insertBefore(j,f)})(window,document,"script","dataLayer",${JSON.stringify(id)})</script>\n`;
+
+const html = (root: string, scheme: string, api: string, ga: string | null) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>omee: hosting for your agent</title>
 <meta name="description" content="Instant hosting for what your agent makes: PDFs, web pages, quizzes, apps, spec sheets, JSON and more. One command, one link. Invite people by email. Free.">
 <style>
-:root{--bg:#FAF9F7;--card:#fff;--line:#E6E4E0;--ink:#1B1B1E;--mute:#5B5A66;--accent:#3730A3;--accent-h:#4338CA;--sans:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
-.wrap{max-width:720px;margin:0 auto;padding:0 1.25rem}
-a{color:inherit}
-header{display:flex;justify-content:space-between;align-items:center;padding:1.5rem 0}
-header .logo{font-weight:600;font-size:1.125rem;letter-spacing:-.015em;text-decoration:none}
-nav{display:flex;gap:1.5rem;font-size:.875rem}
-nav a{color:var(--mute);text-decoration:none}nav a:hover{color:var(--ink)}
-main{padding:2.5rem 0}
+${THEME_CSS_BASE}
 section{margin-top:4rem}section.hero{margin-top:1rem}
-h1{font-size:2.25rem;line-height:1.22;font-weight:600;letter-spacing:-.025em;margin:0;text-wrap:balance}
 h2{font-size:.75rem;line-height:1rem;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 1rem}
 .lead{color:var(--mute);margin:1rem 0 0;max-width:35rem}
 .small{font-size:.8125rem;line-height:1.35;color:var(--mute);margin:.5rem 0 0}
-code,pre{font-family:var(--mono)}
 .box{display:flex;align-items:center;justify-content:space-between;gap:1rem;background:#F6F4F1;border:1px solid var(--line);border-radius:8px;padding:.625rem 1rem;margin-top:1.25rem}
 .box code{font-size:.8125rem;line-height:1.35;overflow-wrap:anywhere}
 .btn{font:500 .8125rem/1.1 var(--sans);cursor:pointer;border-radius:8px;border:0}
@@ -48,14 +46,12 @@ summary::after{content:"+";color:var(--mute);font-weight:400}
 details[open] summary::after{content:"\\2212"}
 details p{margin:0 0 1rem;font-size:.875rem;color:var(--mute)}
 details code{font-size:.8125rem;color:var(--ink)}
-footer{border-top:1px solid var(--line);padding:1.5rem 0 3rem;font-size:.8125rem;color:var(--mute);display:flex;flex-wrap:wrap;gap:.5rem 1rem}
-footer a{text-decoration:none}footer a:hover{color:var(--ink)}
+${THEME_CSS_FOOTER}
 @media(max-width:560px){h1{font-size:1.75rem}}
 </style></head><body>
 <script>document.documentElement.className="js"</script>
 <div class="wrap">
-<header><a class="logo" href="/">omee</a>
-<nav aria-label="Primary"><a href="/llms.txt">Docs</a><a href="https://devtools.omee.io">Example</a><a href="/login">Sign in</a></nav></header>
+${themeHeader}
 <main>
 <section class="hero">
 <h1>Hosting for what your agent makes.</h1>
@@ -85,7 +81,7 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
 <p><span class="k">Install:</span> <a href="/install.sh">${scheme}://${root}/install.sh</a></p>
 <p><span class="k">API:</span> ${scheme}://${api}/v1</p>
 </div>
-<p class="small">This page is plain HTML. The only script is the copy button.</p>
+<p class="small">This page is plain HTML. ${ga ? "Its scripts are the copy button and a visit counter (Google Tag Manager) that stays off if your browser sends Do Not Track or Global Privacy Control. See the privacy page." : "The only script is the copy button."}</p>
 </section>
 
 <section aria-labelledby="faq">
@@ -99,7 +95,7 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
 </div>
 </section>
 </main>
-<footer><span>&copy; 2026 omee.io – tiny host for agents</span><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/abuse">Report abuse</a></footer>
+${themeFooter}
 </div>
 <script>
 function wire(id,get,label,done){var b=document.getElementById(id);if(!b)return;b.onclick=function(){
@@ -112,7 +108,7 @@ function wire(id,get,label,done){var b=document.getElementById(id);if(!b)return;
 wire("copy",function(){return document.getElementById("prompt").textContent},"Copy prompt for your agent","Copied!");
 wire("copyinstall",function(){return document.getElementById("install").textContent},"Copy","Copied!");
 </script>
-</body></html>`;
+${ga ? analyticsSnippet(ga) : ""}</body></html>`;
 
 const llms = (root: string, scheme: string, api: string) => `# omee
 
@@ -286,7 +282,7 @@ export function handleHome(req: Request, env: Env): Response {
   const url = new URL(req.url);
   const headers = { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };
   if (url.pathname === "/terms" || url.pathname === "/abuse" || url.pathname === "/privacy") {
-    const body = url.pathname === "/terms" ? termsHtml() : url.pathname === "/privacy" ? privacyHtml() : abuseHtml();
+    const body = url.pathname === "/terms" ? termsHtml() : url.pathname === "/privacy" ? privacyHtml(gtmContainerId(env) !== null) : abuseHtml();
     return new Response(body, { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
   }
   if (url.pathname === "/.well-known/security.txt") {
@@ -302,7 +298,7 @@ export function handleHome(req: Request, env: Env): Response {
     return new Response(installScript(`${h.scheme}://${h.root}`), { headers: { ...headers, "content-type": "text/x-shellscript; charset=utf-8" } });
   }
   if (url.pathname === "/" || url.pathname === "/index.html") {
-    return new Response(html(h.root, h.scheme, h.api), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+    return new Response(html(h.root, h.scheme, h.api, gtmContainerId(env)), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
   }
   return new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
 }

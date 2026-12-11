@@ -19,6 +19,8 @@ export interface Env {
   /** Google OAuth web client. If either is unset there is no Google button and /oauth/google/* is 404. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** Optional Google Tag Manager container id (GTM-XXXXXXX), a plain config variable. Unset or invalid = no tag code anywhere. Home page only. */
+  GTM_CONTAINER_ID?: string;
   /** "1" enables the mock identity provider, only honoured when ROOT_DOMAIN is a localhost host. */
   GOOGLE_MOCK?: string;
   MAX_SITES_PER_USER?: string;

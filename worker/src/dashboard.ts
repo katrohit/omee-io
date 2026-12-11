@@ -26,7 +26,7 @@ import { escapeHtml } from "./email";
 import { resolveAccountReturn } from "./redirects";
 import type { Result } from "./result";
 import { ID_RE } from "./rules";
-import { claimSite, siteByClaimToken, createKey, deleteSite, EMAIL_RE, createSite, listKeys, publishHtml, restoreVersion, revokeKey, setAccess, setBadge, starterPage } from "./services";
+import { VERSIONS_KEPT, claimSite, siteByClaimToken, createKey, deleteSite, EMAIL_RE, createSite, fmtBytes, listKeys, liveUsage, publishHtml, quotaOf, restoreVersion, revokeKey, setAccess, setBadge, starterPage } from "./services";
 import { getSite, policyOf, type AuthMethod, type Site } from "./site";
 import type { Env } from "./types";
 import { signinOptions } from "./ui";
@@ -71,6 +71,17 @@ const redirect = (to: string, status = 302, extra: Record<string, string> = {}):
 const when = (sec: number | null | undefined): string => (sec ? `${new Date(sec * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC` : "never");
 const whenMs = (ms: number): string => when(Math.floor(ms / 1000));
 
+/** Small inline line icons (stroke follows the text colour). */
+const ICONS: Record<string, string> = {
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  out: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+};
+const icon = (name: string): string => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ""}</svg>`;
+
 type Nav = "sites" | "keys" | "connect" | "admin" | null;
 
 const SIDE_SITES = 25;
@@ -84,6 +95,8 @@ async function sidebar(c: Ctx, nav: Nav): Promise<string> {
     listKeys(c.env, s.email),
   ]);
   const active = keys.filter((k) => k.status === "active");
+  const used = (await liveUsage(c.env, s.email)).reduce((a, u) => a + u.bytes, 0);
+  const limit = quotaOf(c.env);
   const siteItems = sites.results
     .slice(0, SIDE_SITES)
     .map((x) => `<li><a href="/sites/${encodeURIComponent(x.slug)}"${x.slug === c.cur ? ' aria-current="page"' : ""}><span class="dot${x.mode === "restricted" ? " lock" : ""}" title="${esc(x.mode)}"></span><span class="n">${esc(x.slug)}</span></a></li>`)
@@ -95,18 +108,19 @@ async function sidebar(c: Ctx, nav: Nav): Promise<string> {
     .join("");
   const sitesOpen = nav === "sites" || nav === null;
   return `<aside class="side" id="sidebar" aria-label="Dashboard"><a class="brand" href="/sites"><span class="logo" aria-hidden="true">o</span>omee</a><nav aria-label="Main">
-<a class="cta" href="/connect"${nav === "connect" ? ' aria-current="page"' : ""}><span aria-hidden="true">+</span>New site</a>
-<details data-k="sites"${sitesOpen ? " open" : ""}><summary${nav === "sites" && !c.cur ? ' class="on"' : ""}><a href="/sites">Sites</a><span class="count">${sites.results.length}</span></summary><ul>${siteItems || '<li><span class="mut n">No sites yet</span></li>'}</ul>${siteMore}</details>
-<details data-k="keys"${nav === "keys" ? " open" : ""}><summary${nav === "keys" ? ' class="on"' : ""}><a href="/keys"${nav === "keys" ? ' aria-current="page"' : ""}>API keys</a><span class="count">${active.length}</span></summary><ul>${keyItems || '<li><span class="mut n">No active keys</span></li>'}</ul><a class="more" href="/keys">Manage keys</a></details>
-${isAdmin(c.env, s.email) ? `<a class="navlink${nav === "admin" ? " on" : ""}" href="/admin"${nav === "admin" ? ' aria-current="page"' : ""}>Admin</a>` : ""}
-</nav><div class="me"><span>${esc(s.email)}</span>${await form(c, "/logout", '<button class="alt sm" type="submit">Sign out</button>', "inline")}</div></aside>`;
+<a class="cta" href="/connect"${nav === "connect" ? ' aria-current="page"' : ""}>${icon("plus")}New site</a>
+<details data-k="sites"${sitesOpen ? " open" : ""}><summary${nav === "sites" && !c.cur ? ' class="on"' : ""}>${icon("globe")}<a href="/sites">Sites</a><span class="count">${sites.results.length}</span></summary><ul>${siteItems || '<li><span class="mut n">No sites yet</span></li>'}</ul>${siteMore}</details>
+<details data-k="keys"${nav === "keys" ? " open" : ""}><summary${nav === "keys" ? ' class="on"' : ""}>${icon("key")}<a href="/keys"${nav === "keys" ? ' aria-current="page"' : ""}>API keys</a><span class="count">${active.length}</span></summary><ul>${keyItems || '<li><span class="mut n">No active keys</span></li>'}</ul><a class="more" href="/keys">Manage keys</a></details>
+${isAdmin(c.env, s.email) ? `<a class="navlink${nav === "admin" ? " on" : ""}" href="/admin"${nav === "admin" ? ' aria-current="page"' : ""}>${icon("shield")}Admin</a>` : ""}
+</nav><div class="me"><div class="quota"><div class="k"><span>Storage</span><b>${esc(fmtBytes(used))} of ${esc(fmtBytes(limit))}</b></div><progress class="meter" max="${limit}" value="${Math.min(used, limit)}" aria-label="Storage used">${esc(fmtBytes(used))} of ${esc(fmtBytes(limit))}</progress></div><span class="em">${esc(s.email)}</span>${await form(c, "/logout", '<button class="alt sm" type="submit">Sign out</button>', "inline")}</div></aside>`;
 }
 
 async function layout(c: Ctx, title: string, body: string, nav: Nav = null): Promise<string> {
   const head = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · omee</title><link rel="stylesheet" href="/assets/app.css"></head>`;
   const brand = (href: string): string => `<a class="brand" href="${href}"><span class="logo" aria-hidden="true">o</span>omee</a>`;
+  const initials = c.session ? esc(c.session.email.slice(0, 2).toUpperCase()) : "";
   if (!c.session) return `${head}<body><header class="bar">${brand("/")}</header><main>${body}</main><script src="/assets/app.js"></script></body></html>`;
-  return `${head}<body><input type="checkbox" id="nav-toggle" class="nav-toggle sr" aria-label="Show menu"><div class="shell">${await sidebar(c, nav)}<label class="scrim" for="nav-toggle"></label><div class="content"><header class="bar"><label class="burger" for="nav-toggle" aria-hidden="true">&#9776;</label>${brand("/sites")}</header><main>${body}</main></div></div><script src="/assets/app.js"></script></body></html>`;
+  return `${head}<body><input type="checkbox" id="nav-toggle" class="nav-toggle sr" aria-label="Show menu"><div class="shell">${await sidebar(c, nav)}<label class="scrim" for="nav-toggle"></label><div class="content"><header class="bar"><label class="burger" for="nav-toggle" aria-hidden="true">&#9776;</label>${brand("/sites")}<span class="grow"></span><button class="alt sm" type="button" data-copy="${esc(agentPrompt(c))}">${icon("copy")}Copy <span class="hide-s">install </span>prompt<span class="hide-s"> for your agent</span></button><span class="avatar" title="${esc(c.session.email)}" aria-hidden="true">${initials}</span></header><main>${body}</main></div></div><script src="/assets/app.js"></script></body></html>`;
 }
 
 /** A POST form with the CSRF token for `path` (the decoded logical path the form posts to). */
@@ -181,9 +195,13 @@ const TABS: [string, string][] = [
   ["settings", "Settings"],
 ];
 
-function tabs(slug: string, active: string): string {
+const accessPill = (restricted: boolean): string => (restricted ? '<span class="pill amber">Restricted</span>' : '<span class="pill ok">Public</span>');
+
+function tabs(c: Ctx, site: Site, active: string): string {
+  const slug = site.slug;
   const base = `/sites/${encodeURIComponent(slug)}`;
-  return `<p class="crumb"><a href="/sites">Sites</a> / ${esc(slug)}</p><div class="head"><h1>${esc(slug)}</h1><div class="row"><a class="btn alt sm" href="${base}/open">Open as owner</a></div></div><nav class="tabs" aria-label="Site sections">${TABS.map(([p, label]) => `<a href="${base}${p ? `/${p}` : ""}"${p === active ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}</nav>`;
+  const url = siteUrl(c.env, slug);
+  return `<p class="crumb"><a href="/sites">Sites</a> / ${esc(slug)}</p><div class="head"><div class="titlebar"><h1 class="mono">${esc(slug)}</h1>${accessPill(site.mode === "restricted")}${site.current_version ? "" : '<span class="pill">Not published</span>'}<button class="alt sm" type="button" data-copy="${esc(url)}" aria-label="Copy site URL">${icon("copy")}Copy URL</button></div><div class="row"><a class="btn brand sm" href="${base}/open">Open as owner ${icon("out")}</a></div></div><nav class="tabs" aria-label="Site sections">${TABS.map(([p, label]) => `<a href="${base}${p ? `/${p}` : ""}"${p === active ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}</nav>`;
 }
 
 const copyRow = (value: string, inner?: string, label = "Copy"): string => `<div class="copyrow">${inner ?? `<code>${esc(value)}</code>`}<button class="alt sm" type="button" data-copy="${esc(value)}">${label}</button></div>`;
@@ -385,10 +403,15 @@ async function sitesList(c: Ctx): Promise<SiteRow[]> {
 }
 
 /** The prompt, install line and docs link, shown on the empty sites state and at /connect (the landing page is not reachable once signed in). */
-function connectCard(c: Ctx, heading: string): string {
+const agentPrompt = (c: Ctx): string => `Read ${rootUrl(c)}/llms.txt, then publish what you just made to omee and send me the link.`;
+const rootUrl = (c: Ctx): string => {
   const h = hosts(c.env);
-  const root = `${h.scheme}://${h.root}`;
-  const prompt = `Read ${root}/llms.txt, then publish what you just made to omee and send me the link.`;
+  return `${h.scheme}://${h.root}`;
+};
+
+function connectCard(c: Ctx, heading: string): string {
+  const root = rootUrl(c);
+  const prompt = agentPrompt(c);
   return `<div class="card onboard hero"><h2>${heading}</h2><p class="mut">Describe it to your coding agent. Paste this and it publishes the result here:</p>${copyRow(prompt, `<code>${esc(prompt)}</code>`, "Copy prompt")}<p class="mut small">No agent handy? Install the CLI (needs Node 20+), then run <code>omee publish ./folder</code>:</p>${copyRow(`curl -fsSL ${root}/install.sh | sh`)}<p class="mut">Agents: full instructions are at <a href="/llms.txt">/llms.txt</a>.</p></div>`;
 }
 
@@ -399,21 +422,24 @@ async function sitesPage(c: Ctx, message: string | null = null, status = 200, sl
         .map(({ site, published, docs }) => {
           const allowed = site.allowed_emails.length + site.allowed_domains.length;
           const restricted = site.mode === "restricted";
-          return `<a class="card site" href="${esc(sitePath(encodeURIComponent(site.slug)))}"><div class="t"><span>${esc(site.slug)}</span><span class="pill${restricted ? "" : " ok"}">${restricted ? "Restricted" : "Public"}</span></div><div class="m">${site.current_version ? `Published ${esc(when(published))}` : "Nothing published yet"}</div><div class="m">${docs} doc${docs === 1 ? "" : "s"}${restricted ? ` · ${allowed} allowed` : ""}</div></a>`;
+          const url = siteUrl(c.env, site.slug);
+          return `<article class="card site"><div class="t"><a href="${esc(sitePath(encodeURIComponent(site.slug)))}">${esc(site.slug)}</a>${accessPill(restricted)}</div><div class="m">${site.current_version ? `<span class="vchip" title="${esc(site.current_version)}">${esc(site.current_version.slice(-8))}</span>Published ${esc(when(published))}` : "Nothing published yet"}</div><div class="m">${docs} doc${docs === 1 ? "" : "s"}${restricted ? ` · ${allowed} allowed` : ""}</div><div class="foot"><a href="${esc(url)}" target="_blank" rel="noopener">Open ${icon("out")}</a><span class="grow"></span><button class="linkbtn" type="button" data-copy="${esc(url)}">Copy URL</button><a href="${esc(sitePath(encodeURIComponent(site.slug)))}">Manage</a></div></article>`;
         })
         .join("")}</div>`
     : "";
   const totalDocs = rows.reduce((a, r) => a + r.docs, 0);
   const live = rows.filter((r) => r.site.current_version).length;
   const stats = rows.length
-    ? `<div class="stats"><div class="stat"><div class="k">Sites</div><div class="v">${rows.length}</div></div><div class="stat"><div class="k">Published</div><div class="v">${live}</div></div><div class="stat"><div class="k">Documents</div><div class="v">${totalDocs}</div></div></div>`
+    ? `<div class="stats"><div class="stat"><div class="k">Sites</div><div class="v">${rows.length}</div></div><div class="stat"><div class="k">Sites published</div><div class="v">${live}</div></div><div class="stat"><div class="k">Documents</div><div class="v">${totalDocs}</div></div></div>`
     : "";
   const create = await form(
     c,
     "/sites",
     `<label for="slug">Name (optional)</label><input id="slug" type="text" name="slug" value="${esc(slugValue)}" placeholder="my-site" pattern="[a-z][a-z0-9-]{2,40}" autocomplete="off"><p class="mut">Lowercase letters, digits and dashes. Leave empty for a generated name.</p><button class="brand" type="submit">Create site</button>`,
   );
-  return page(c, "Sites", `${msg(message)}${connectCard(c, "What do you want to create?")}${rows.length ? '<div class="head"><h1>Your sites</h1></div>' : ""}${stats}${cards}<details class="card" id="new"${message ? " open" : ""}><summary>Or start an empty site</summary>${create}</details>`, status, "sites");
+  const cli = rows.length ? `<div class="cli"><h3>Quick CLI</h3>${copyRow("omee publish ./dist")}${copyRow("omee sites")}</div>` : "";
+  const header = rows.length ? `<div class="head"><div><h1>Your sites</h1><p class="mut">Sites your agent published, with their access and data.</p></div><a class="btn brand" href="/connect">${icon("plus")}Publish with your agent</a></div>` : "";
+  return page(c, "Sites", `${msg(message)}${rows.length ? "" : connectCard(c, "What do you want to create?")}${header}${stats}${cards}${cli}<details class="card" id="new"${message ? " open" : ""}><summary>Or start an empty site</summary>${create}</details>`, status, "sites");
 }
 
 const sitesGet = (c: Ctx): Promise<Response> => sitesPage(c);
@@ -443,13 +469,13 @@ async function overview(c: Ctx, site: Site, message: string | null = null, kind:
   }
   const url = siteUrl(c.env, site.slug);
   const restricted = site.mode === "restricted";
-  const stats = `<div class="stats"><div class="stat"><div class="k">Access</div><div class="v sm"><span class="pill${restricted ? "" : " ok"}">${restricted ? "Restricted" : "Public"}</span></div></div><div class="stat"><div class="k">Last published</div><div class="v sm">${site.current_version ? esc(when(v?.created_at)) : "never"}</div></div><div class="stat"><div class="k">Files</div><div class="v">${files}</div></div><div class="stat"><div class="k">omee badge</div><div class="v sm"><a href="${esc(sitePath(encodeURIComponent(site.slug), "/settings"))}#badge">${site.badge ? "Shown" : "Hidden"}</a></div></div></div>`;
+  const stats = `<div class="stats"><div class="stat"><div class="k">Access</div><div class="v sm">${accessPill(restricted)}</div></div><div class="stat"><div class="k">Last published</div><div class="v sm">${site.current_version ? esc(when(v?.created_at)) : "never"}</div></div><div class="stat"><div class="k">Files</div><div class="v">${files}</div></div><div class="stat"><div class="k">omee badge</div><div class="v sm"><a href="${esc(sitePath(encodeURIComponent(site.slug), "/settings"))}#badge">${site.badge ? "Shown" : "Hidden"}</a></div></div></div>`;
   const paste = await form(
     c,
     sitePath(site.slug, "/publish"),
     `<label for="html">Page HTML</label><textarea id="html" name="html" class="json" spellcheck="false" placeholder="&lt;!doctype html&gt;&#10;&lt;h1&gt;Hello&lt;/h1&gt;" required>${esc(draft)}</textarea><p class="mut">This becomes the whole site, as <code>index.html</code>, and replaces what is live now. The previous version stays under Versions so you can restore it.</p><button class="brand" type="submit">Publish page</button>`,
   );
-  const body = `${tabs(site.slug, "")}${msg(message, kind)}${stats}<div class="card"><h2>Site address</h2>${copyRow(url, `<a href="${esc(url)}">${esc(url)}</a>`)}${site.current_version ? `<p class="mut">Current version <code>${esc(site.current_version)}</code></p>` : '<p class="mut">Nothing published yet.</p>'}</div><div class="card"><h2>Publish a page</h2><p class="mut">Paste a single page of HTML to put it live. For several files, use a terminal or ask your agent.</p>${paste}</div><div class="card"><h2>Publish from a terminal</h2><p class="mut">From a terminal, or ask your agent:</p>${copyRow(`omee publish --slug ${site.slug}`)}</div>`;
+  const body = `${tabs(c, site, "")}${msg(message, kind)}${stats}<div class="card"><h2>Site address</h2>${copyRow(url, `<a href="${esc(url)}">${esc(url)}</a>`)}${site.current_version ? `<p class="mut">Current version <code>${esc(site.current_version)}</code></p>` : '<p class="mut">Nothing published yet.</p>'}</div><div class="card"><h2>Publish a page</h2><p class="mut">Paste a single page of HTML to put it live. For several files, use a terminal or ask your agent.</p>${paste}</div><div class="cli"><h3>Publish from a terminal</h3>${copyRow(`omee publish --slug ${site.slug}`)}</div>`;
   return page(c, site.slug, body, status, "sites");
 }
 
@@ -478,16 +504,16 @@ async function accessPage(c: Ctx, site: Site, message: string | null = null, kin
   const f = await form(
     c,
     slugPath,
-    `<label for="mode">Who can open this site</label><select id="mode" name="mode"><option value="public"${d.mode === "public" ? " selected" : ""}>Public: anyone with the link</option><option value="restricted"${d.mode === "restricted" ? " selected" : ""}>Restricted: signed-in invitees only</option></select>
-<label>Owner</label><p class="mut"><b>${esc(site.owner_email)}</b> always has access and cannot be removed.</p>
+    `<h2>Access mode</h2><p class="mut">Who can open this site.</p><div class="seg" role="radiogroup" aria-label="Who can open this site"><label><input type="radio" name="mode" value="public"${d.mode === "public" ? " checked" : ""}><span>Public</span></label><label><input type="radio" name="mode" value="restricted"${d.mode === "restricted" ? " checked" : ""}><span>Restricted</span></label></div><p class="mut small">Public: anyone with the link. Restricted: signed-in invitees only.</p>
+<div class="sec"><h2>Invited viewers</h2><p class="mut"><b>${esc(site.owner_email)}</b> always has access and cannot be removed.</p>
 <label for="emails">Allowed emails (one per line)</label><textarea id="emails" name="emails" spellcheck="false">${esc(d.emails)}</textarea>
 <label for="domains">Allowed domains (one per line)</label><textarea id="domains" name="domains" spellcheck="false">${esc(d.domains)}</textarea>
-<label>Sign-in methods</label>${METHOD_CHOICES.map(([value, label]) => `<label class="chk"><input type="checkbox" name="methods" value="${value}"${d.methods.includes(value) ? " checked" : ""}>${label}</label>`).join("")}${msg(methodsError)}
-<label for="password">Password${site.has_password ? " (leave blank to keep the current one)" : ""}</label><input id="password" type="password" name="password" autocomplete="new-password" maxlength="200" placeholder="${site.has_password ? "Unchanged" : "At least 8 characters"}"><p class="mut">Used only when Password is ticked. Everyone shares it, and they still need to be on the lists above. Changing it signs everyone out.</p>${msg(passwordError)}
-<label class="chk"><input type="checkbox" name="notify" value="1">Send invite emails to newly added addresses</label>
-<p class="mut">Saving signs everyone out of this site; they sign in again.</p><button type="submit">Save access</button>`,
+<label class="chk"><input type="checkbox" name="notify" value="1">Send invite emails to newly added addresses</label></div>
+<div class="sec"><h2>Sign-in methods</h2><p class="mut">Viewers of a restricted site sign in with one of these.</p>${METHOD_CHOICES.map(([value, label]) => `<label class="chk"><input type="checkbox" name="methods" value="${value}"${d.methods.includes(value) ? " checked" : ""}>${label}</label>`).join("")}${msg(methodsError)}
+<label for="password">Password${site.has_password ? " (leave blank to keep the current one)" : ""}</label><input id="password" type="password" name="password" autocomplete="new-password" maxlength="200" placeholder="${site.has_password ? "Unchanged" : "At least 8 characters"}"><p class="mut">Used only when Password is ticked. Everyone shares it, and they still need to be on the lists above. Changing it signs everyone out.</p>${msg(passwordError)}</div>
+<p class="mut">Saving signs everyone out of this site; they sign in again.</p><button class="brand" type="submit">Save access</button>`,
   );
-  return page(c, `${site.slug} access`, `${tabs(site.slug, "access")}${msg(message, kind)}<div class="card">${f}</div>`, status, "sites");
+  return page(c, `${site.slug} access`, `${tabs(c, site, "access")}${msg(message, kind)}<div class="card">${f}</div>`, status, "sites");
 }
 
 const accessGet = (c: Ctx, site: Site): Promise<Response> => accessPage(c, site, c.url.searchParams.has("saved") ? "Access saved." : null, "ok");
@@ -535,14 +561,14 @@ async function versionsGet(c: Ctx, site: Site): Promise<Response> {
         })
         .join("")}</tbody></table></div>`
     : '<div class="empty"><b>Nothing published yet</b>Publish from a terminal or ask your agent.</div>';
-  return page(c, `${site.slug} versions`, `${tabs(site.slug, "versions")}${table}`, 200, "sites");
+  return page(c, `${site.slug} versions`, `${tabs(c, site, "versions")}${table}`, 200, "sites");
 }
 
 async function restoreConfirm(c: Ctx, site: Site, id: string, message: string | null = null, status = 200): Promise<Response> {
   const v = await c.env.DB.prepare("SELECT id, created_at FROM versions WHERE id = ? AND slug = ? AND finalized_at IS NOT NULL").bind(id, site.slug).first<{ id: string; created_at: number }>();
   if (!v) return notFound(c);
   const f = await form(c, sitePath(site.slug, `/versions/${id}/restore`), `<button type="submit">Restore this version</button> <a class="btn alt sm" href="${esc(sitePath(encodeURIComponent(site.slug), "/versions"))}">Cancel</a>`);
-  return page(c, "Restore version", `${tabs(site.slug, "versions")}<h2>Restore this version?</h2>${msg(message)}<p>The site will go back to version <code>${esc(v.id)}</code> from ${esc(when(v.created_at))}. Documents are not changed.</p>${f}`, status, "sites");
+  return page(c, "Restore version", `${tabs(c, site, "versions")}<h2>Restore this version?</h2>${msg(message)}<p>The site will go back to version <code>${esc(v.id)}</code> from ${esc(when(v.created_at))}. Documents are not changed.</p>${f}`, status, "sites");
 }
 
 async function restorePost(c: Ctx, site: Site, id: string): Promise<Response> {
@@ -565,7 +591,7 @@ async function settingsPage(c: Ctx, site: Site, message: string | null = null, s
   return page(
     c,
     `${site.slug} settings`,
-    `${tabs(site.slug, "settings")}${await badgeCard(c, site, badgeMessage)}<div class="card"><h2>Data rules</h2><p class="mut">Read only here. Change them by editing <code>.omee/app.json</code> and publishing again.</p><pre>${esc(rules)}</pre></div><div class="card danger-zone"><h2>Delete site</h2>${msg(message)}${del}</div>`,
+    `${tabs(c, site, "settings")}${await badgeCard(c, site, badgeMessage)}<div class="card"><h2>Data rules</h2><p class="mut">Read only here. Change them by editing <code>.omee/app.json</code> and publishing again.</p><pre>${esc(rules)}</pre></div><div class="card danger-zone"><h2>Delete site</h2>${msg(message)}${del}</div>`,
     status,
     "sites",
   );
@@ -627,7 +653,7 @@ async function collectionsPage(c: Ctx, site: Site): Promise<Response> {
   const body = cols.length
     ? `<div class="scroll"><table class="stack"><thead><tr><th>Collection</th><th>Documents</th></tr></thead><tbody>${cols.map((x) => `<tr><td data-label="Collection"><a href="${esc(dataHref(site, x.col))}">${esc(x.col)}</a></td><td data-label="Documents">${x.count}</td></tr>`).join("")}</tbody></table></div>`
     : '<div class="empty"><b>No data yet</b>Documents appear here once the page (or you) writes some.</div>';
-  return page(c, `${site.slug} data`, `${tabs(site.slug, "data")}${body}`, 200, "sites");
+  return page(c, `${site.slug} data`, `${tabs(c, site, "data")}${body}`, 200, "sites");
 }
 
 const preview = (data: unknown): string => {
@@ -651,7 +677,7 @@ async function collectionPage(c: Ctx, site: Site, col: string, message: string |
     dataPath(site, col),
     `<label for="nid">ID (optional)</label><input id="nid" type="text" name="id" value="${esc(draft?.id ?? "")}" autocomplete="off"><label for="njson">JSON</label><textarea id="njson" class="json" name="json" spellcheck="false">${esc(draft?.json ?? "{}")}</textarea><button type="submit">Create document</button>`,
   );
-  return page(c, `${site.slug} ${col}`, `${tabs(site.slug, "data")}<p><a href="${esc(dataHref(site))}">All collections</a> / <b>${esc(col)}</b></p>${msg(message)}${table}${more}<div class="card"><h2>New document</h2>${create}</div>`, status, "sites");
+  return page(c, `${site.slug} ${col}`, `${tabs(c, site, "data")}<p><a href="${esc(dataHref(site))}">All collections</a> / <b>${esc(col)}</b></p>${msg(message)}${table}${more}<div class="cli"><h3>From a terminal</h3>${copyRow(`omee data list ${site.slug} ${col}`)}</div><div class="card"><h2>New document</h2>${create}</div>`, status, "sites");
 }
 
 /** Parses a JSON object from a textarea. Returns the object or an error message. */
@@ -688,7 +714,7 @@ async function documentPage(c: Ctx, site: Site, col: string, id: string, opts: {
     `<input type="hidden" name="version" value="${opts.version ?? d.version}"><label for="json">Document (version ${opts.version ?? d.version})</label><textarea id="json" class="json" name="json" spellcheck="false">${esc(shown)}</textarea><div class="row"><button type="submit">Save</button><a class="btn alt sm" href="${esc(dataHref(site, col, id, "/delete"))}">Delete…</a></div>`,
   );
   const meta = `<p class="mut">Created ${esc(whenMs(d.createdAt))}${d.createdBy ? ` by ${esc(d.createdBy)}` : ""} · updated ${esc(whenMs(d.updatedAt))}</p>`;
-  return page(c, `${site.slug} ${col}/${id}`, `${tabs(site.slug, "data")}<p><a href="${esc(dataHref(site))}">All collections</a> / <a href="${esc(dataHref(site, col))}">${esc(col)}</a> / <b>${esc(id)}</b></p>${msg(opts.message, opts.kind ?? "err")}${meta}${save}`, opts.status ?? 200, "sites");
+  return page(c, `${site.slug} ${col}/${id}`, `${tabs(c, site, "data")}<p><a href="${esc(dataHref(site))}">All collections</a> / <a href="${esc(dataHref(site, col))}">${esc(col)}</a> / <b>${esc(id)}</b></p>${msg(opts.message, opts.kind ?? "err")}${meta}<div class="card">${save}</div><div class="cli"><h3>From a terminal</h3>${copyRow(`omee data get ${site.slug} ${col} ${id}`)}</div>`, opts.status ?? 200, "sites");
 }
 
 async function documentSave(c: Ctx, site: Site, col: string, id: string): Promise<Response> {
@@ -714,7 +740,7 @@ async function deleteConfirm(c: Ctx, site: Site, col: string, id: string): Promi
   const r = (await appDb(c.env, site.slug).get(col, id, ownerCx(site))) as Result<DocRecord>;
   if (!r.ok) return notFound(c);
   const f = await form(c, dataPath(site, col, id, "/delete"), `<button class="danger" type="submit">Delete document</button> <a class="btn alt sm" href="${esc(dataHref(site, col, id))}">Cancel</a>`);
-  return page(c, "Delete document", `${tabs(site.slug, "data")}<h2>Delete this document?</h2><p>${esc(col)}/${esc(id)} will be removed for everyone. This cannot be undone.</p><pre>${esc(JSON.stringify(r.value.data, null, 2))}</pre>${f}`, 200, "sites");
+  return page(c, "Delete document", `${tabs(c, site, "data")}<h2>Delete this document?</h2><p>${esc(col)}/${esc(id)} will be removed for everyone. This cannot be undone.</p><pre>${esc(JSON.stringify(r.value.data, null, 2))}</pre>${f}`, 200, "sites");
 }
 
 async function documentDelete(c: Ctx, site: Site, col: string, id: string): Promise<Response> {
@@ -742,10 +768,15 @@ async function keysPage(c: Ctx, opts: { message?: string | null; status?: number
     : '<div class="empty"><b>No keys yet</b>Create one below to publish from the command line or an agent.</div>';
   const cmd = opts.fresh ? `export OMEE_API_KEY=${opts.fresh.apiKey}` : "";
   const fresh = opts.fresh
-    ? `<div class="msg ok" role="status"><b>New key “${esc(opts.fresh.label)}”.</b> Copy it now. It is shown once and cannot be recovered.<div class="key">${esc(opts.fresh.apiKey)}</div><button class="brand sm" type="button" data-copy="${esc(opts.fresh.apiKey)}">Copy key</button><p>To use it in CI or a sandboxed agent, set it in the environment; the CLI then needs no <code>omee login</code>:</p><div class="key">${esc(cmd)}</div><button class="brand sm" type="button" data-copy="${esc(cmd)}">Copy command</button></div>`
+    ? `<div class="card" role="status"><div class="row"><span class="pill brand">Shown once</span><b>New key “${esc(opts.fresh.label)}”</b></div><p class="mut">Copy it now. It cannot be recovered.</p><div class="key">${esc(opts.fresh.apiKey)}</div><button class="brand sm" type="button" data-copy="${esc(opts.fresh.apiKey)}">Copy key</button><p class="mut">To use it in CI or a sandboxed agent, set it in the environment; the CLI then needs no <code>omee login</code>:</p><div class="key">${esc(cmd)}</div><button class="brand sm" type="button" data-copy="${esc(cmd)}">Copy command</button></div>`
     : "";
   const create = await form(c, "/keys", `<label for="label">Label</label><input id="label" type="text" name="label" maxlength="40" required placeholder="laptop"><button class="brand" type="submit">Create key</button>`);
-  return page(c, "API keys", `<div class="head"><div><h1>API keys</h1><p class="mut">Keys let the command line and agents publish as you. Never share them.</p></div></div>${fresh}${msg(opts.message)}${rows}<div class="card"><h2>New key</h2>${create}</div>`, opts.status ?? 200, "keys");
+  const used = (await liveUsage(c.env, c.session!.email)).reduce((a, u) => a + u.bytes, 0);
+  const limit = quotaOf(c.env);
+  const root = rootUrl(c);
+  const usage = `<div class="card"><h2>Usage</h2><div class="kv"><span>Storage</span><span class="v">${esc(fmtBytes(used))} of ${esc(fmtBytes(limit))}</span></div><progress class="meter" max="${limit}" value="${Math.min(used, limit)}" aria-label="Storage used">${esc(fmtBytes(used))} of ${esc(fmtBytes(limit))}</progress><p class="mut small">Live files across all your sites count toward this.</p><div class="kv"><span>Versions kept<br><span class="mut small">Older versions are pruned automatically.</span></span><span class="v">${VERSIONS_KEPT} per site</span></div></div>`;
+  const body = `<div class="head"><div><h1>API keys</h1><p class="mut">Keys let the command line and agents publish as you. Never share them.</p></div><a class="btn brand" href="#new">${icon("plus")}Create key</a></div>${fresh}${msg(opts.message)}${rows}<div class="card" id="new"><h2>New key</h2>${create}</div><div class="card"><h2>Install the CLI</h2><p class="mut">Needs Node 20+. Then sign in from your terminal.</p><div class="cli">${copyRow(`curl -fsSL ${root}/install.sh | sh`)}${copyRow("omee login")}</div></div><div class="card"><div class="head"><div><h2>Prompt for your agent</h2><p class="mut">Paste this into your AI coding assistant.</p></div><button class="alt sm" type="button" data-copy="${esc(agentPrompt(c))}">Copy prompt</button></div><pre>${esc(agentPrompt(c))}</pre></div>${usage}<div class="card"><h2>Account</h2><div class="kv"><span>Email address</span><span class="v">${esc(c.session!.email)}</span></div></div>`;
+  return page(c, "API keys", body, opts.status ?? 200, "keys");
 }
 
 const keysGet = (c: Ctx): Promise<Response> => keysPage(c);
