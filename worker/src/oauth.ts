@@ -159,7 +159,7 @@ export function registerOAuth(app: Hono<{ Bindings: Env }>): void {
         return withClear(
           page(
             "No access",
-            `<h1>No access</h1><p>${escapeHtml(email)} doesn't have access to this site.</p><a class="btn alt" href="${escapeHtml(again)}">Try a different Google account</a><a class="btn alt" href="${escapeHtml(startUrl)}">Use email link instead</a>`,
+            `<h1>No access</h1><div class="gate-notice" role="alert"><p><span class="mono">${escapeHtml(email)}</span> doesn't have access to this site.</p></div><a class="gbtn" href="${escapeHtml(again)}">Try a different Google account</a><a class="gbtn ghost" href="${escapeHtml(startUrl)}">Use email link instead</a>`,
             403,
           ),
         );
@@ -191,7 +191,7 @@ export function registerOAuth(app: Hono<{ Bindings: Env }>): void {
     const hidden = ["state", "nonce", "challenge"].map((k) => `<input type="hidden" name="${k}" value="${escapeHtml(q[k] ?? "")}">`).join("");
     return page(
       "Mock Google sign-in",
-      `<h1>Mock Google sign-in</h1><p><small>Local development only.</small></p><form method="post" action="/oauth/mock/authorize">${hidden}<input type="email" name="email" placeholder="you@example.com" required><label><input type="checkbox" name="verified" value="1" checked style="width:auto"> Verified</label><button type="submit">Continue</button></form>`,
+      `<h1>Mock Google sign-in</h1><p><small>Local development only.</small></p><form method="post" action="/oauth/mock/authorize">${hidden}<label for="me">Email address</label><input id="me" type="email" name="email" placeholder="you@example.com" required><label for="mv"><input id="mv" type="checkbox" name="verified" value="1" checked style="display:inline;width:auto;height:auto"> Verified</label><button type="submit">Continue</button></form>`,
     );
   });
 

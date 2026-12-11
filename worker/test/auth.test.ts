@@ -92,7 +92,9 @@ describe("3. restricted site", () => {
     const allowed = await post(t.viewers[0]);
     const stranger = await post("stranger@example.com");
     expect(allowed.status).toBe(stranger.status);
-    expect(await allowed.text()).toBe(await stranger.text());
+    // Only the address the visitor typed (shown back to them) may differ.
+    const norm = (h: string, e: string) => h.split(e).join("ADDR");
+    expect(norm(await allowed.text(), t.viewers[0])).toBe(norm(await stranger.text(), "stranger@example.com"));
 
     const j = (await (await post("stranger2@example.com", "application/json")).json()) as any;
     expect(j.link).toBeUndefined();

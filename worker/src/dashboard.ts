@@ -17,7 +17,7 @@ import {
   type AccountSession,
 } from "./account";
 import { issueLink, linkLimitsOk, respondWithLink } from "./auth";
-import { RESERVED_SLUGS, authOrigin, googleEnabled, hosts, siteUrl } from "./config";
+import { LINK_TTL_SEC, RESERVED_SLUGS, authOrigin, googleEnabled, hosts, siteUrl } from "./config";
 import { serveAsset } from "./assets";
 import { adminBody, isAdmin } from "./admin";
 import { appDb } from "./data-routes";
@@ -29,7 +29,7 @@ import { ID_RE } from "./rules";
 import { VERSIONS_KEPT, claimSite, siteByClaimToken, createKey, deleteSite, EMAIL_RE, createSite, fmtBytes, listKeys, liveUsage, publishHtml, quotaOf, restoreVersion, revokeKey, setAccess, setBadge, starterPage } from "./services";
 import { getSite, policyOf, type AuthMethod, type Site } from "./site";
 import type { Env } from "./types";
-import { signinOptions } from "./ui";
+import { checkEmailBody, gateCard, notice, signinOptions, trustLine } from "./ui";
 
 export const CSP = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 const esc = escapeHtml;
@@ -323,13 +323,21 @@ async function loginGet(c: Ctx): Promise<Response> {
   return loginPage(c, next);
 }
 
+/** A signed-out card page on the root host: the shared sign-in card, linked stylesheet (CSP-clean), links that resolve. */
+function authDoc(c: Ctx, title: string, body: string, status = 200, center = false): Response {
+  const foot = `<p class="gate-foot"><a href="/">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></p>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · omee</title><link rel="stylesheet" href="/assets/app.css"></head><body>${gateCard(body, { brandHref: "/", foot, center })}</body></html>`;
+  return respond(html, status);
+}
+
 async function loginPage(c: Ctx, next: string, status = 200): Promise<Response> {
   const options = signinOptions({
     googleHref: googleEnabled(c.env) ? `${authOrigin(c.env)}/oauth/google/start?purpose=account&next=${encodeURIComponent(next)}` : null,
     form: { action: "/login", hidden: { next } },
   });
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · omee</title><link rel="stylesheet" href="/assets/app.css"></head><body><main class="narrow"><h1>Sign in to omee</h1><p class="mut">Manage your sites, access and API keys.</p>${options}</main><script src="/assets/app.js"></script></body></html>`;
-  return respond(html, status);
+  const claiming = next.startsWith("/claim/");
+  const lead = claiming ? "Sign in to claim your site and keep it." : "Manage your sites, access and API keys.";
+  return authDoc(c, "Sign in", `<h1>Sign in to omee</h1><p>${lead}</p>${options}${trustLine(`Sign-in links expire in ${LINK_TTL_SEC / 60} minutes and work once.`)}`, status);
 }
 
 async function loginPost(c: Ctx): Promise<Response> {
@@ -343,16 +351,21 @@ async function loginPost(c: Ctx): Promise<Response> {
     json: (b: unknown) => respond(JSON.stringify(b), 200, { "content-type": "application/json; charset=utf-8" }),
     executionCtx: c.ctx,
   };
-  return respondWithLink(wrapped, async () => {
-    if (!limitsOk || !EMAIL_RE.test(email)) return null;
-    // Anyone with a verified email may sign in; the users row is created when the link is used.
-    return issueLink(c.env, { purpose: "account", email, nextPath: next, label: "omee" });
-  });
+  return respondWithLink(
+    wrapped,
+    async () => {
+      if (!limitsOk || !EMAIL_RE.test(email)) return null;
+      // Anyone with a verified email may sign in; the users row is created when the link is used.
+      return issueLink(c.env, { purpose: "account", email, nextPath: next, label: "omee" });
+    },
+    // The same page whether or not a link was sent. Resend re-posts the same form (same limits apply).
+    { done: () => authDoc(c, "Check your email", checkEmailBody({ email, resend: { action: "/login", hidden: { next, email } }, back: `/login?next=${encodeURIComponent(next)}` }), 200, true) },
+  );
 }
 
 async function sessionGet(c: Ctx): Promise<Response> {
   const bad = () =>
-    page(c, "Link expired", `<h1>This sign-in link is invalid or has expired</h1><p><a href="/login">Sign in again</a></p>`, 400);
+    authDoc(c, "Link expired", `<h1>This sign-in link is invalid or has expired</h1>${notice(`Sign-in links work once and expire in ${LINK_TTL_SEC / 60} minutes.`)}<a class="gbtn" href="/login">Sign in again</a>`, 400);
   const t = c.url.searchParams.get("t");
   if (!t) return bad();
   const h = await readAccountHandoff(c.env, t);
