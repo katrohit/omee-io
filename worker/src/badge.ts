@@ -32,8 +32,8 @@ export interface BadgeInfo {
  * `all: initial`, so the page's own CSS cannot restyle or hide it by accident, and it never prints.
  * No script and no external requests (no web fonts: Geist if the visitor has it, else the system sans).
  *
- * Collapsed it is a small white pill. The details card opens on :hover and :focus-within (a tap focuses
- * the pill, so it works on touch and by keyboard) and is out of the layout and tab order while closed.
+ * Collapsed it is a small white pill. The details card opens on :hover (mouse only; touch hover is emulated
+ * while scrolling and made the card pop up at random) and :focus-within (a tap focuses the pill, so it works on touch and by keyboard) and is out of the layout and tab order while closed.
  * Invite-only sites show the signed-in viewer's email and a Sign out link (/.omee/logout) instead of the pitch.
  */
 export function badgeHtml(env: Env, info: BadgeInfo): string {
@@ -50,11 +50,12 @@ export function badgeHtml(env: Env, info: BadgeInfo): string {
     `box-shadow:0 1px 2px rgba(24,24,27,.04),0 4px 12px rgba(24,24,27,.06);color:#18181B;font:500 12px/16px ${sans};letter-spacing:.01em;opacity:.92;transition:opacity .15s,box-shadow .15s}` +
     `${q}.m{display:block;position:relative;width:16px;height:16px;border-radius:50%;background:#3730A3}` +
     `${q}.m::after{content:"";position:absolute;left:5px;top:5px;width:6px;height:6px;border-radius:50%;background:#fff}` +
-    `#${id}:hover .p,#${id}:focus-within .p{opacity:1;box-shadow:0 1px 2px rgba(24,24,27,.05),0 6px 16px rgba(24,24,27,.1)}` +
+    `#${id}:focus-within .p{opacity:1;box-shadow:0 1px 2px rgba(24,24,27,.05),0 6px 16px rgba(24,24,27,.1)}` +
     `${q}.p:focus-visible,${q}a:focus-visible{outline:2px solid #3730A3;outline-offset:2px}` +
     `${q}.c{display:block;position:absolute;right:0;bottom:100%;padding-bottom:8px;visibility:hidden;opacity:0;transform:translateY(4px);` +
     `transition:opacity .15s,transform .15s,visibility .15s}` +
-    `#${id}:hover .c,#${id}:focus-within .c{visibility:visible;opacity:1;transform:none}` +
+    `#${id}:focus-within .c{visibility:visible;opacity:1;transform:none}` +
+    `@media (hover:hover) and (pointer:fine){#${id}:hover .p{opacity:1}#${id}:hover .c{visibility:visible;opacity:1;transform:none}}` +
     `${q}.b{display:block;width:248px;max-width:calc(100vw - 32px);padding:14px;border-radius:12px;background:#fff;border:1px solid #E6E4E0;` +
     `box-shadow:0 8px 24px rgba(24,24,27,.08),0 1px 3px rgba(24,24,27,.04);color:#18181B}` +
     `${q}.h{display:flex;align-items:center;gap:8px;font:600 13px/18px ${sans};color:#18181B}` +
