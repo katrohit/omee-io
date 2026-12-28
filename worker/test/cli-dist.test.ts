@@ -46,7 +46,7 @@ describe("cli distribution", () => {
     expect(t).toContain("Claude Code, Codex, Cursor");
     expect(t).not.toContain("Node 20+");
     expect(t).toContain('<a href="/llms.txt">Docs</a>');
-    expect(t).toContain('href="https://devtools.omee.io"');
+    expect(t).toContain('href="https://demo.omee.io"');
     expect(t).not.toContain('href="/example"');
     expect((await SELF.fetch(`${root}/example`)).status).toBe(404);
   });
