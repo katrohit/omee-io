@@ -18,6 +18,6 @@ export const THEME_CSS_FOOTER = `footer{border-top:1px solid var(--line);padding
 footer a{text-decoration:none}footer a:hover{color:var(--ink)}`;
 
 export const themeHeader = `<header><a class="logo" href="/">omee</a>
-<nav aria-label="Primary"><a href="/llms.txt">Docs</a><a href="https://devtools.omee.io">Example</a><a href="/login">Sign in</a></nav></header>`;
+<nav aria-label="Primary"><a href="/llms.txt">Docs</a><a href="https://demo.omee.io">Example</a><a href="/login">Sign in</a></nav></header>`;
 
 export const themeFooter = `<footer><span>&copy; 2026 omee.io – tiny host for agents</span><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/abuse">Report abuse</a></footer>`;

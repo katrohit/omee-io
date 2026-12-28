@@ -71,7 +71,7 @@ ${themeHeader}
 <li><span>"Save RSVPs and show them live"</span><code>omee data set &lt;slug&gt; rsvps &lt;id&gt; --json '{...}'</code></li>
 <li><span>"Show me what's stored"</span><code>omee data list &lt;slug&gt; rsvps</code></li>
 </ul>
-<p class="small">Read the <a href="/llms.txt">docs</a>, or see <a href="https://devtools.omee.io">an example site</a>.</p>
+<p class="small">Read the <a href="/llms.txt">docs</a>, or see <a href="https://demo.omee.io">an example site</a>.</p>
 </section>
 
 <section aria-labelledby="agents">
