@@ -102,7 +102,7 @@ type ManifestFile = z.infer<typeof manifestFile>;
 
 apiApp.post("/v1/auth/request-code", async (c) => {
   const env = c.env;
-  const body = await c.req.json().catch(() => null);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   if (!EMAIL_RE.test(email) || email.length > 254) return err("invalid", "a valid email is required");
 
@@ -126,7 +126,7 @@ apiApp.post("/v1/auth/request-code", async (c) => {
 
 apiApp.post("/v1/auth/verify-code", async (c) => {
   const env = c.env;
-  const body = await c.req.json().catch(() => null);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const code = typeof body?.code === "string" ? body.code.trim() : "";
   if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(code)) return err("invalid", "email and a 6-digit code are required");
@@ -177,7 +177,7 @@ apiApp.post("/v1/auth/device", async (c) => {
 
 apiApp.post("/v1/auth/device/poll", async (c) => {
   const env = c.env;
-  const body = await c.req.json().catch(() => null);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   const deviceCode = typeof body?.deviceCode === "string" ? body.deviceCode : "";
   if (!deviceCode || deviceCode.length > 200) return c.json({ status: "expired" });
   const hash = await sha256Hex(deviceCode);
@@ -270,14 +270,14 @@ apiApp.get("/v1/sites", async (c) => {
 });
 
 apiApp.post("/v1/sites", async (c) => {
-  const body = await c.req.json().catch(() => ({}));
+  const body = await c.req.json<Record<string, unknown>>().catch((): Record<string, unknown> => ({}));
   const r = await createSite(c.env, c.get("email"), typeof body?.slug === "string" ? body.slug : undefined);
   return r.ok ? c.json(r.value, 201) : failResp(r);
 });
 
 // Claim an anonymous site into the signed-in account (real API key). Removes the 24 hour expiry.
 apiApp.post("/v1/sites/:slug/claim", async (c) => {
-  const body = await c.req.json().catch(() => null);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   const token = typeof body?.claimToken === "string" ? body.claimToken : "";
   const r = await claimSite(c.env, c.get("email"), token, c.req.param("slug"));
   return r.ok ? c.json({ slug: r.value.slug, url: r.value.url, claimed: true }) : failResp(r);
@@ -292,7 +292,7 @@ apiApp.get("/v1/sites/:slug", async (c) => {
 apiApp.patch("/v1/sites/:slug", async (c) => {
   const s = await ownedSite(c, c.req.param("slug"));
   if (isResp(s)) return s;
-  const body = await c.req.json().catch(() => null);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   if (!body || typeof body !== "object" || !("badge" in body)) return err("invalid", 'nothing to change; send {"badge": true|false}');
   const r = await setBadge(c.env, s, (body as { badge: unknown }).badge);
   return r.ok ? c.json(siteView(c.env, r.value)) : failResp(r);
@@ -350,7 +350,7 @@ apiApp.post("/v1/sites/:slug/finalize", async (c) => {
   const env = c.env;
   const s = await ownedSite(c, c.req.param("slug"));
   if (isResp(s)) return s;
-  const body = await c.req.json().catch(() => null);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   const parsed = z
     .object({ files: z.array(manifestFile).min(1).max(MAX_FILES), uploadId: z.string().optional() })
     .safeParse(body);
@@ -475,7 +475,7 @@ apiApp.get("/v1/sites/:slug/access", async (c) => {
 apiApp.patch("/v1/sites/:slug/access", async (c) => {
   const s = await ownedSite(c, c.req.param("slug"));
   if (isResp(s)) return s;
-  const r = await setAccess(c.env, c.executionCtx, s, await c.req.json().catch(() => null));
+  const r = await setAccess(c.env, c.executionCtx, s, await c.req.json<Record<string, unknown>>().catch(() => null));
   return r.ok ? c.json(accessView(r.value)) : failResp(r);
 });
 
@@ -484,7 +484,7 @@ apiApp.patch("/v1/sites/:slug/access", async (c) => {
 apiApp.get("/v1/keys", async (c) => c.json({ keys: await listKeys(c.env, c.get("email")) }));
 
 apiApp.post("/v1/keys", async (c) => {
-  const body = await c.req.json().catch(() => null);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   const r = await createKey(c.env, c.get("email"), typeof body?.label === "string" ? body.label : "", { explicit: true });
   return r.ok ? c.json({ id: r.value.id, apiKey: r.value.apiKey, prefix: r.value.prefix, label: r.value.label }, 201) : failResp(r);
 });
