@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-- Read `SPEC.md` first; the build order is in section 12.
+- Read `docs/architecture.md` first, and keep it in step with changes to how the system works.
 - Run `npm test` (worker, in the Workers runtime) and `scripts/e2e.sh` (end to end against `wrangler dev`) before declaring anything done.
 - Never log secrets: no tokens, magic links, API keys or session cookies in output, logs or commits.
 - Never commit `.env*` or `.dev.vars`. Secrets and per-environment config live in the GitHub `Production` environment; see `.github/workflows/deploy.yml`.

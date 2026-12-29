@@ -64,7 +64,7 @@ Requirements and setup: [docs/self-hosting.md](docs/self-hosting.md).
 - [Reference](docs/reference.md): anonymous publishing, sign-in, API, limits, security design
 - [Dashboard](docs/dashboard.md)
 - [Self-hosting](docs/self-hosting.md) and [continuous deployment](docs/deployment.md)
-- Design: [SPEC.md](SPEC.md), [SPEC-2.md](SPEC-2.md)
+- [Architecture](docs/architecture.md): how it works and why
 
 ## Layout
 

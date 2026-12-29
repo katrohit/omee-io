@@ -1,6 +1,6 @@
 # Owner dashboard
 
-Served by the same Worker on the root domain (`https://omee.io`). Plain server-rendered pages plus one small `/assets/app.js` and `/assets/app.css`; no framework or build step. Design: [SPEC-2.md](../SPEC-2.md) sections 7 to 9.
+Served by the same Worker on the root domain (`https://omee.io`). Plain server-rendered pages plus one small `/assets/app.js` and `/assets/app.css`; no framework or build step. How sign-in works underneath: [architecture.md](architecture.md).
 
 ## Look and layout
 
@@ -40,7 +40,7 @@ Everything except `/`, `/login`, `/session` and assets requires a session, other
 
 - **CSRF**: every state change is a `POST` that must carry the dashboard's own `Origin` and a per-form token derived from the session. No state change happens on `GET` (`/open` only mints a 60 second token and still needs a session and ownership).
 - **Authorization**: every route loads the site by slug and requires you to be its owner. An unknown site and someone else's site both return the same `404`. The actor is always the session's email, never a form field.
-- **Escaping and headers**: all values are treated as untrusted content (document data especially) and escaped; JSON is shown as text. Pages send a strict CSP (`default-src 'none'`, scripts and styles only from `'self'`, `frame-ancestors 'none'`), `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff`.
+- **Escaping and headers**: all values are treated as untrusted content (document data especially) and escaped; JSON is shown as text. Pages send a strict CSP (`default-src 'none'`, scripts and styles only from `'self'`, `frame-ancestors 'none'`), `Cache-Control: no-store`, `Referrer-Policy: same-origin` and `X-Content-Type-Options: nosniff`.
 - **Cookies**: the dashboard cookie is never valid on a site host and a site cookie is never valid on the root domain (different `typ`, host-only).
 - **Rate limits**: sign-in links share the gate's limits; key creation 10/hour per user; site creation 20/hour per user; device login 20/hour per IP.
 

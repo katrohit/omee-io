@@ -20,7 +20,7 @@ EMAIL_FROM = "omee <login@omee.io>"
 ORIGIN_PASSTHROUGH = "app"
 # Per-email storage cap for live files across all of that email's sites (5 MiB).
 ACCOUNT_QUOTA_BYTES = "5242880"
-# Per-account caps (SPEC-2 section 9.4), enforced identically by the API and the dashboard.
+# Per-account caps (docs/dashboard.md, "Quotas"), enforced identically by the API and the dashboard.
 MAX_SITES_PER_USER = "20"
 MAX_KEYS_PER_USER = "20"
 
