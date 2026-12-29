@@ -13,15 +13,16 @@
     "pretypecheck": "npm run gen"
   },
   "dependencies": {
-    "hono": "^4",
-    "zod": "^3"
+    "hono": "^5.0.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.10.2",
+    "@cloudflare/vitest-plugin": "^1.13.2",
     "@cloudflare/workers-types": "latest",
-    "typescript": "^5",
-    "vitest": "^4.1.0",
-    "wrangler": "^4"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   },
   "license": "Apache-2.0"
 }
