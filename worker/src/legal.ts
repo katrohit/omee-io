@@ -36,7 +36,7 @@ ${themeFooter}
 </div>
 </body></html>`;
 
-export const termsHtml = () =>
+export const termsHtml = (domain: string) =>
   page(
     "Terms of Service",
     "The rules for using omee, in plain language.",
@@ -87,10 +87,10 @@ export const termsHtml = () =>
 <p>How we handle your information is in the <a href="/privacy">Privacy Policy</a>.</p>
 
 <h2>12. Contact</h2>
-<p>Questions about these terms: <a href="mailto:hello@omee.io">hello@omee.io</a>. Reports of abusive content: <a href="mailto:abuse@omee.io">abuse@omee.io</a>. Security problems in omee itself: <a href="mailto:security@omee.io">security@omee.io</a>.</p>`,
+<p>Questions about these terms: <a href="mailto:hello@${domain}">hello@${domain}</a>. Reports of abusive content: <a href="mailto:abuse@${domain}">abuse@${domain}</a>. Security problems in omee itself: <a href="mailto:security@${domain}">security@${domain}</a>.</p>`,
   );
 
-export const privacyHtml = (analytics = false) =>
+export const privacyHtml = (analytics: boolean, domain: string) =>
   page(
     "Privacy Policy",
     "What omee collects, why, who sees it, and how to delete it.",
@@ -104,7 +104,7 @@ export const privacyHtml = (analytics = false) =>
 <li><b>Sign-in records.</b> Sign-in links, codes and API keys are stored only as one-way hashes, so we can check them but not read them back. Short-lived records tie a sign-in attempt to your browser. We also keep a list of your active sessions and API keys (a label you chose, the first characters of the key, and when it was created and last used).</li>
 <li><b>What you publish.</b> The files of your sites and their recent versions, each site's access settings (the emails and domains you allowed), and any documents your sites store in their data.</li>
 <li><b>Who wrote what.</b> Documents saved through a site's data store record the email of the signed-in person who wrote them, or, for anonymous writes on public sites, the network address they came from.</li>
-${analytics ? `<li><b>Home page visits.</b> Only on the omee.io home page, Google Tag Manager and Google Analytics count visits: the page viewed, approximate location (country or city), device, browser and operating system, and a random identifier set by Google in a cookie. Details in section 3.</li>\n` : ""}<li><b>Technical data.</b> Your network (IP) address and basic request details, used for rate limiting and abuse prevention. Rate-limit counters are cleared after about a day. Our hosting provider also keeps standard request logs.</li>
+${analytics ? `<li><b>Home page visits.</b> Only on the ${domain} home page, Google Tag Manager and Google Analytics count visits: the page viewed, approximate location (country or city), device, browser and operating system, and a random identifier set by Google in a cookie. Details in section 3.</li>\n` : ""}<li><b>Technical data.</b> Your network (IP) address and basic request details, used for rate limiting and abuse prevention. Rate-limit counters are cleared after about a day. Our hosting provider also keeps standard request logs.</li>
 </ul>
 ${analytics
     ? "<p>Apart from the home page visit counter described in section 3, we do not run advertising, analytics or tracking scripts. We do not build profiles, and we do not sell or rent your information.</p>"
@@ -117,12 +117,12 @@ ${analytics
 <h2>3. Cookies</h2>
 <p>${analytics ? "We set only the cookies needed to keep you signed in, plus the Google Analytics cookies on the home page described below:" : "We set only the cookies needed to keep you signed in, and nothing for tracking:"}</p>
 <ul>
-<li><code>omee_a</code>: your account session on omee.io, up to 14 days.</li>
+<li><code>omee_a</code>: your account session on ${domain}, up to 14 days.</li>
 <li><code>omee_s</code>: your session on one invite-only site, up to 30 days. It works only on that site.</li>
 <li><code>omee_oauth</code>: ties a Google sign-in to the browser that started it, 10 minutes.</li>
 </ul>
 <p>They are HttpOnly and sent only to the address that set them. Signing out ends the session.</p>
-${analytics ? `<p><b>Visit counting on the home page.</b> The omee.io home page (and only that page) loads Google Tag Manager, which runs Google Analytics, to count visits. Google sets cookies named <code>_ga</code> and <code>_ga_</code> followed by an identifier, typically for up to two years, and receives the page viewed, your approximate location, device, browser and operating system. It is limited to page views: we send no emails, site names or other account information. Google says GA4 does not log or store IP addresses. Google processes this data under <a href="https://policies.google.com/privacy">its own privacy policy</a>. Google Tag Manager is not loaded on hosted sites, the dashboard, sign-in pages, this page or the other legal pages.</p>
+${analytics ? `<p><b>Visit counting on the home page.</b> The ${domain} home page (and only that page) loads Google Tag Manager, which runs Google Analytics, to count visits. Google sets cookies named <code>_ga</code> and <code>_ga_</code> followed by an identifier, typically for up to two years, and receives the page viewed, your approximate location, device, browser and operating system. It is limited to page views: we send no emails, site names or other account information. Google says GA4 does not log or store IP addresses. Google processes this data under <a href="https://policies.google.com/privacy">its own privacy policy</a>. Google Tag Manager is not loaded on hosted sites, the dashboard, sign-in pages, this page or the other legal pages.</p>
 <p>If your browser sends Do Not Track or Global Privacy Control, Google Tag Manager is not loaded at all. You can also block it in your browser or with an extension, or install Google's <a href="https://tools.google.com/dlpage/gaoptout">opt-out add-on</a>.</p>
 ` : ""}
 
@@ -143,14 +143,14 @@ ${analytics ? `<p><b>Visit counting on the home page.</b> The omee.io home page 
 <h2>7. Your choices</h2>
 <ul>
 <li>Delete any site yourself, from the dashboard or the CLI.</li>
-<li>Revoke API keys and sign out of all sessions at any time at <a href="/keys">omee.io/keys</a>.</li>
+<li>Revoke API keys and sign out of all sessions at any time at <a href="/keys">${domain}/keys</a>.</li>
 <li>Remove someone's access, or your own information from a site you own, by editing its access list or its data.</li>
-<li>Email <a href="mailto:hello@omee.io">hello@omee.io</a> to see what we hold about you, correct it, or have your account and everything stored for it deleted. Use the address you signed in with so we can check it is you.</li>
+<li>Email <a href="mailto:hello@${domain}">hello@${domain}</a> to see what we hold about you, correct it, or have your account and everything stored for it deleted. Use the address you signed in with so we can check it is you.</li>
 <li>Withdraw Google access at any time in your Google Account settings. We hold no Google tokens, so there is nothing further to revoke on our side.</li>
 </ul>
 
 <h2>8. Security</h2>
-<p>Sign-in links, codes and keys are stored hashed, sessions are revocable, sites are served over HTTPS, and invite-only content is not served until you have signed in. No service is perfectly secure; report a weakness to <a href="mailto:security@omee.io">security@omee.io</a>.</p>
+<p>Sign-in links, codes and keys are stored hashed, sessions are revocable, sites are served over HTTPS, and invite-only content is not served until you have signed in. No service is perfectly secure; report a weakness to <a href="mailto:security@${domain}">security@${domain}</a>.</p>
 
 <h2>9. Children</h2>
 <p>omee is not meant for children under 13, and we don't knowingly collect their information. If you think a child has given us theirs, tell us and we will delete it.</p>
@@ -159,20 +159,20 @@ ${analytics ? `<p><b>Visit counting on the home page.</b> The omee.io home page 
 <p>If we change this policy the date above changes, and for material changes we will make a reasonable effort to tell signed-in users.</p>
 
 <h2>11. Contact</h2>
-<p>Privacy questions and requests: <a href="mailto:hello@omee.io">hello@omee.io</a>. See also our <a href="/terms">Terms of Service</a>.</p>`,
+<p>Privacy questions and requests: <a href="mailto:hello@${domain}">hello@${domain}</a>. See also our <a href="/terms">Terms of Service</a>.</p>`,
   );
 
-export const abuseHtml = () =>
+export const abuseHtml = (domain: string) =>
   page(
     "Report abuse",
     "How to report abusive content hosted on omee.",
     `<h1>Report abuse</h1>
-<p>omee hosts pages that people and their agents publish at <code>*.omee.io</code>. If something here is phishing, malware, spam, impersonation, copyright infringement, content that endangers children, or otherwise breaks our <a href="/terms">terms</a>, tell us and we will look at it.</p>
+<p>omee hosts pages that people and their agents publish at <code>*.${domain}</code>. If something here is phishing, malware, spam, impersonation, copyright infringement, content that endangers children, or otherwise breaks our <a href="/terms">terms</a>, tell us and we will look at it.</p>
 
 <h2>How to report</h2>
-<p>Email <a href="mailto:abuse@omee.io">abuse@omee.io</a> and include:</p>
+<p>Email <a href="mailto:abuse@${domain}">abuse@${domain}</a> and include:</p>
 <ul>
-<li>The full address of the page or file (for example <code>https://something.omee.io/page</code>).</li>
+<li>The full address of the page or file (for example <code>https://something.${domain}/page</code>).</li>
 <li>What is wrong with it, in a sentence or two: phishing, malware, copycat of a brand, and so on.</li>
 <li>Anything that helps us check quickly: a screenshot, the brand being imitated, where you came across the link.</li>
 <li>For copyright: what the work is, where the original lives, and that you are the owner or act for them.</li>
@@ -183,13 +183,13 @@ export const abuseHtml = () =>
 <p>A person reads each report. If the content breaks the rules we take it down, and we may suspend the account that published it. Where it is safe and useful, we tell the publisher why. We may not be able to reply to every report individually.</p>
 
 <h2>Other contacts</h2>
-<p>For a security problem in omee itself, email <a href="mailto:security@omee.io">security@omee.io</a> rather than posting it publicly. For anything else: <a href="mailto:hello@omee.io">hello@omee.io</a>.</p>`,
+<p>For a security problem in omee itself, email <a href="mailto:security@${domain}">security@${domain}</a> rather than posting it publicly. For anything else: <a href="mailto:hello@${domain}">hello@${domain}</a>.</p>`,
   );
 
 // RFC 9116. Expires is computed per request (about 11 months out) so the file never goes stale.
-export const securityTxt = (root: string, scheme: string, now = Date.now()) =>
+export const securityTxt = (root: string, scheme: string, domain: string, now = Date.now()) =>
   [
-    "Contact: mailto:security@omee.io",
+    `Contact: mailto:security@${domain}`,
     `Expires: ${new Date(now + 335 * 864e5).toISOString().replace(/\.\d+Z$/, "Z")}`,
     "Preferred-Languages: en",
     `Canonical: ${scheme}://${root}/.well-known/security.txt`,

@@ -32,6 +32,11 @@ if [ -n "${GOOGLE_CLIENT_ID:-}" ] && [ -n "${GOOGLE_CLIENT_SECRET:-}" ]; then
   put_secret GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"
 fi
 
+for name in ROOT_DOMAIN_ZONE EMAIL_FROM; do
+  if [ -n "${!name:-}" ]; then
+    gh variable set "$name" --env "$ENVIRONMENT" --repo "$REPO" --body "${!name}" >/dev/null && echo "variable $name -> $ENVIRONMENT"
+  fi
+done
 if [ -n "${ADMIN_EMAIL:-}" ]; then
   gh variable set ADMIN_EMAIL --env "$ENVIRONMENT" --repo "$REPO" --body "$ADMIN_EMAIL" >/dev/null && echo "variable ADMIN_EMAIL -> $ENVIRONMENT"
 fi

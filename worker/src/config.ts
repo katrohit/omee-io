@@ -30,6 +30,9 @@ export function hosts(env: Env): Hosts {
   };
 }
 
+/** Domain used in contact addresses and legal pages: the deployment's own (omee.io in local dev). */
+export const contactDomain = (env: Env): string => (hosts(env).local ? "omee.io" : hosts(env).root);
+
 export function siteHost(env: Env, slug: string): string {
   return `${slug}.${hosts(env).root}`;
 }

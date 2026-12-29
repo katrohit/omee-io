@@ -8,6 +8,7 @@ name: ci and deploy
 #              EMAIL_API_KEY (optional), GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET (optional: no Google button without both)
 #   variables: D1_DATABASE_ID, ADMIN_EMAIL (optional: gets an email on every new signup),
 #              ADMIN_LOGINS (optional: comma-separated sign-in emails allowed into /admin; defaults to ADMIN_EMAIL),
+#              ROOT_DOMAIN_ZONE (optional: your domain; default omee.io), EMAIL_FROM (optional: default omee <login@your domain>),
 #              GTM_CONTAINER_ID (optional: Google Tag Manager container id GTM-XXXXXXX; home page visit counting; unset = no tag)
 # Populate it with scripts/sync-github-env.sh.
 
@@ -25,6 +26,24 @@ permissions:
   contents: read
 
 jobs:
+  secrets-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan git history with gitleaks
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  gitleaks_${VERSION}_linux_x64.tar.gz" | sha256sum -c -
+          tar xzf "gitleaks_${VERSION}_linux_x64.tar.gz" gitleaks
+          ./gitleaks git --redact --no-banner "$GITHUB_WORKSPACE"
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -41,7 +60,7 @@ jobs:
       - run: scripts/e2e.sh
 
   deploy:
-    needs: test
+    needs: [secrets-scan, test]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -53,6 +72,8 @@ jobs:
       ADMIN_EMAIL: ${{ vars.ADMIN_EMAIL }}
       ADMIN_LOGINS: ${{ vars.ADMIN_LOGINS }}
       GTM_CONTAINER_ID: ${{ vars.GTM_CONTAINER_ID }}
+      ROOT_DOMAIN_ZONE: ${{ vars.ROOT_DOMAIN_ZONE || 'omee.io' }}
+      EMAIL_FROM: ${{ vars.EMAIL_FROM }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -96,8 +117,8 @@ jobs:
       - name: Smoke test
         run: |
           for i in 1 2 3 4 5 6; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' https://omee.io/llms.txt || true)
-            [ "$code" = "200" ] && { echo "omee.io is up"; exit 0; }
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://$ROOT_DOMAIN_ZONE/llms.txt" || true)
+            [ "$code" = "200" ] && { echo "$ROOT_DOMAIN_ZONE is up"; exit 0; }
             sleep 10
           done
-          echo "omee.io did not return 200 (last: $code)" >&2; exit 1
+          echo "$ROOT_DOMAIN_ZONE did not return 200 (last: $code)" >&2; exit 1
