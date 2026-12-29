@@ -1,6 +1,6 @@
 /**
- * Owner dashboard on ROOT_DOMAIN (SPEC-2 §9). Plain server-rendered pages.
- * Every POST needs the dashboard's own Origin AND a form token bound to session and path (§12).
+ * Owner dashboard on ROOT_DOMAIN. Plain server-rendered pages.
+ * Every POST needs the dashboard's own Origin AND a form token bound to session and path.
  * Every page is escaped by default and carries a strict CSP with no inline script or style.
  */
 import {

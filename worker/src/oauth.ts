@@ -1,5 +1,5 @@
 /**
- * Google sign-in on the central auth host (SPEC-2 §7.3 and §7.4): one redirect URI for every purpose
+ * Google sign-in on the central auth host (docs/architecture.md, "Sign-in"): one redirect URI for every purpose
  * (site gate, owner login, CLI device login). State, nonce, PKCE and a browser binding cookie are all
  * verified; the return target is read only from the stored state, never from the callback query.
  */

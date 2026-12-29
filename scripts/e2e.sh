@@ -2,7 +2,7 @@
 # End to end against a local `wrangler dev`: CLI login, publish examples/rsvp, restrict to one email,
 # sign in via the magic link (curl cookie jar), submit an RSVP, see it live over a websocket,
 # and confirm an un-invited email cannot get in. Phase 2 then drives the dashboard, the mock Google gate
-# and device login (SPEC-2 §14 test 24).
+# and device login.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -136,7 +136,7 @@ pass "removing an email signs that viewer out immediately"
 
 
 # ===================================================================================================
-# Phase 2 (SPEC-2 §14 test 24): dashboard login, create site, create key, publish with it, restrict,
+# Phase 2: dashboard login, create site, create key, publish with it, restrict,
 # sign in through the mock Google gate, RSVP, edit a document in the dashboard, device login.
 # ===================================================================================================
 ROOTURL="http://localhost:$PORT"

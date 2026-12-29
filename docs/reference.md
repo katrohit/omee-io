@@ -57,7 +57,7 @@ New quotas (also enforced by the dashboard, over-limit returns `403 quota_exceed
 
 ## Limits
 
-Each email can keep **5 MB of live files across all of its sites** (`ACCOUNT_QUOTA_BYTES`, default 5 MiB), checked while uploading and again at finalize and restore. Publishing over it returns `too_large`; `omee usage` shows the balance. Only the latest 3 versions of each site are kept so history cannot grow without bound. The per-site document store has its own limits (SPEC section 6.2) and is not counted here.
+Each email can keep **5 MB of live files across all of its sites** (`ACCOUNT_QUOTA_BYTES`, default 5 MiB), checked while uploading and again at finalize and restore. Publishing over it returns `too_large`; `omee usage` shows the balance. Only the latest 3 versions of each site are kept so history cannot grow without bound. The per-site document store has its own limits ([architecture.md](architecture.md#site-data)) and is not counted here.
 
 ## Security notes
 
