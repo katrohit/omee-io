@@ -1,0 +1,17 @@
+{
+  "name": "omee-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture": "node capture.mjs",
+    "render": "remotion render src/index.jsx Demo ../docs/demo.gif --codec=gif --every-nth-frame=3"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.552",
+    "@remotion/google-fonts": "^4.0.552",
+    "playwright": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.552"
+  }
+}
