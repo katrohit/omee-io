@@ -1,4 +1,4 @@
-import { gtmContainerId, hosts } from "./config";
+import { contactDomain, gtmContainerId, hosts } from "./config";
 import { CLI_SOURCE } from "./generated/cli-source";
 import { abuseHtml, privacyHtml, securityTxt, termsHtml } from "./legal";
 import { THEME_CSS_BASE, THEME_CSS_FOOTER, themeFooter, themeHeader } from "./theme";
@@ -259,6 +259,9 @@ Other calls (same bearer key):
     GET|POST /v1/keys, DELETE /v1/keys/{id}    list, create and revoke API keys
 `;
 
+/** The served CLI talks to the deployment it was downloaded from, not to omee.io. */
+const cliFor = (apiOrigin: string) => CLI_SOURCE.replace('const DEFAULT_API = "https://api.omee.io";', () => `const DEFAULT_API = ${JSON.stringify(apiOrigin)};`);
+
 const installScript = (origin: string) => `#!/bin/sh
 # Installs the omee CLI. Source: ${origin}/omee.mjs (read it first if you like).
 set -eu
@@ -280,19 +283,20 @@ echo "next: omee login you@example.com"
 export function handleHome(req: Request, env: Env): Response {
   const h = hosts(env);
   const url = new URL(req.url);
+  const domain = contactDomain(env);
   const headers = { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };
   if (url.pathname === "/terms" || url.pathname === "/abuse" || url.pathname === "/privacy") {
-    const body = url.pathname === "/terms" ? termsHtml() : url.pathname === "/privacy" ? privacyHtml(gtmContainerId(env) !== null) : abuseHtml();
+    const body = url.pathname === "/terms" ? termsHtml(domain) : url.pathname === "/privacy" ? privacyHtml(gtmContainerId(env) !== null, domain) : abuseHtml(domain);
     return new Response(body, { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
   }
   if (url.pathname === "/.well-known/security.txt") {
-    return new Response(securityTxt(h.root, h.scheme), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
+    return new Response(securityTxt(h.root, h.scheme, domain), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
   }
   if (url.pathname === "/llms.txt") {
     return new Response(llms(h.root, h.scheme, h.api), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
   }
   if (url.pathname === "/omee.mjs") {
-    return new Response(CLI_SOURCE, { headers: { ...headers, "content-type": "text/javascript; charset=utf-8" } });
+    return new Response(cliFor(`${h.scheme}://${h.api}`), { headers: { ...headers, "content-type": "text/javascript; charset=utf-8" } });
   }
   if (url.pathname === "/install.sh") {
     return new Response(installScript(`${h.scheme}://${h.root}`), { headers: { ...headers, "content-type": "text/x-shellscript; charset=utf-8" } });

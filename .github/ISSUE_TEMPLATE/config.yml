@@ -1,0 +1,4 @@
+contact_links:
+  - name: Report an abusive or phishing site
+    url: https://omee.io/abuse
+    about: Do not post suspicious links in issues.

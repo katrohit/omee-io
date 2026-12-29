@@ -61,6 +61,17 @@ fi
 scripts/render-config.sh
 wr d1 migrations apply omee --remote --config wrangler.deploy.toml
 
+# ---- root DNS (the zone/* route needs a proxied record; an existing one is left alone) ----
+zone_id=$(cf "$API/zones?name=$ROOT_DOMAIN" | jq -r '.result[0].id // empty')
+if [ -n "$zone_id" ]; then
+  apex=$(cf "$API/zones/$zone_id/dns_records?name=$ROOT_DOMAIN&per_page=100" | jq -r '[.result[] | select(.type=="A" or .type=="AAAA" or .type=="CNAME")] | length')
+  if [ "$apex" = "0" ]; then
+    echo "adding proxied record $ROOT_DOMAIN"
+    cf -X POST "$API/zones/$zone_id/dns_records" \
+      --data "{\"type\":\"AAAA\",\"name\":\"$ROOT_DOMAIN\",\"content\":\"100::\",\"proxied\":true,\"comment\":\"omee: Worker routes intercept this\"}" | jq -e '.success' >/dev/null
+  fi
+fi
+
 # ---- wildcard DNS (proxied; the address is a placeholder, the Worker route intercepts) ----
 zone=$(cf "$API/zones?name=$ROOT_DOMAIN" | jq -r '.result[0].id // empty')
 if [ -z "$zone" ]; then echo "zone $ROOT_DOMAIN not found in this account" >&2; exit 1; fi

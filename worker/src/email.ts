@@ -39,7 +39,7 @@ export class ResendSender implements Sender {
 export function pickSender(env: Env): Sender {
   const h = hosts(env);
   if (h.local || !env.EMAIL_API_KEY) return new ConsoleSender(h.local);
-  return new ResendSender(env.EMAIL_API_KEY, env.EMAIL_FROM || "omee <login@omee.io>");
+  return new ResendSender(env.EMAIL_API_KEY, env.EMAIL_FROM || `omee <login@${h.root}>`);
 }
 
 export function isConsole(env: Env): boolean {

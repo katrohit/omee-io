@@ -16,10 +16,17 @@ if [ -n "${GTM_CONTAINER_ID:-}" ]; then
   [[ "$GTM_CONTAINER_ID" =~ ^GTM-[A-Z0-9]{4,12}$ ]] || { echo "GTM_CONTAINER_ID is not a valid GTM-XXXXXXX container id" >&2; exit 1; }
   GTM_LINE="GTM_CONTAINER_ID = \"$GTM_CONTAINER_ID\""
 fi
+# Self-hosting: point [vars] at your domain. omee.io keeps wrangler.toml as it is.
+VARS=()
+if [ "$ZONE" != "omee.io" ]; then
+  FROM="${EMAIL_FROM:-omee <login@$ZONE>}"
+  [[ "$FROM" =~ ^[A-Za-z0-9\ ._@+\<\>-]+$ ]] || { echo "EMAIL_FROM has unsupported characters" >&2; exit 1; }
+  VARS=(-e "s/^ROOT_DOMAIN = .*/ROOT_DOMAIN = \"$ZONE\"/" -e "s/^EMAIL_FROM = .*/EMAIL_FROM = \"$FROM\"/" -e 's/^ORIGIN_PASSTHROUGH = .*/ORIGIN_PASSTHROUGH = ""/')
+fi
 {
   # top-level keys must come before any [table], so the routes are prepended
   printf 'routes = [\n  { pattern = "%s/*", zone_name = "%s" },\n  { pattern = "*.%s/*", zone_name = "%s" },\n]\n\n' "$ZONE" "$ZONE" "$ZONE" "$ZONE"
   # the [vars] table is the first table in wrangler.toml, so the id is added right after its header
-  sed -e "s/00000000-0000-0000-0000-000000000000/${D1_DATABASE_ID}/" ${GTM_LINE:+-e "/^\[vars\]\$/a ${GTM_LINE}"} wrangler.toml
+  sed -e "s/00000000-0000-0000-0000-000000000000/${D1_DATABASE_ID}/" ${VARS[@]+"${VARS[@]}"} ${GTM_LINE:+-e "/^\[vars\]\$/a ${GTM_LINE}"} wrangler.toml
 } > wrangler.deploy.toml
 echo "rendered worker/wrangler.deploy.toml"
