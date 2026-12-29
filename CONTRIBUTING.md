@@ -11,5 +11,5 @@ npm run build:cli && scripts/e2e.sh
 ```
 
 - Never log or commit secrets: tokens, magic links, API keys, session cookies, `.env*`, `.dev.vars`.
-- An API change also updates `README.md`, `skill/omee/SKILL.md` and `/llms.txt` (`worker/src/home.ts`).
+- An API change also updates `docs/reference.md`, `skill/omee/SKILL.md` and `/llms.txt` (`worker/src/home.ts`).
 - Contributions are licensed under [Apache-2.0](LICENSE).
