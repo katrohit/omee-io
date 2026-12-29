@@ -4,6 +4,10 @@
 
 Publish a folder and get a URL. Make it invite-only by email. Give the page a small database with live updates. Built on Cloudflare Workers, free to use at [omee.io](https://omee.io), and yours to self-host.
 
+![Claude Code makes an RSVP page, publishes it with omee, and reads back who is coming](docs/demo.gif)
+
+<sub>Scripted conversation; the publish output and page are real.</sub>
+
 ## Try it now, no account
 
 ```bash
