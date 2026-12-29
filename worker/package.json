@@ -13,7 +13,7 @@
     "pretypecheck": "npm run gen"
   },
   "dependencies": {
-    "hono": "^4",
+    "hono": "^5",
     "zod": "^3"
   },
   "devDependencies": {
