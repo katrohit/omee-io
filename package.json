@@ -12,5 +12,6 @@
     "test": "npm -w worker test",
     "typecheck": "npm -w worker run typecheck && npm -w cli run typecheck",
     "build:cli": "npm -w cli run build && node scripts/embed-cli.mjs"
-  }
+  },
+  "license": "Apache-2.0"
 }
