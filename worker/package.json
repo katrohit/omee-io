@@ -19,7 +19,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.2",
     "@cloudflare/workers-types": "latest",
-    "typescript": "^5",
+    "typescript": "^7",
     "vitest": "^4.1.0",
     "wrangler": "^4"
   },
