@@ -42,7 +42,7 @@ Restoring repeats the quota and rules checks, then switches `current_version` ba
 
 A site is `public` or `restricted`. One function, `canAccess` in `site.ts`, decides whether an email may enter a restricted site. The sign-in pages, the Google callback, the session handoff and every later request all use it:
 
-- The owner always passes, by any method, so owners cannot lock themselves out.
+- The owner passes by any method that proves their address, so owners cannot lock themselves out. The site password proves nothing about the address typed with it, so it never signs anyone in as the owner.
 - Anyone else must be on `allowed_emails` or `allowed_domains`, and must have signed in with a method the site allows: `magic`, `otp`, `password` or `google`.
 
 Site settings are read from D1 on every request and deliberately not cached, so an access change applies to the next request everywhere.
@@ -51,13 +51,13 @@ Each site has a `policy_version`, raised on every access change and on claiming.
 
 ## Sign-in
 
-All methods prove one thing, a lowercased email address, and end in the same handoff. The same address through Google or a link is the same person; there is nothing to link.
+Every method except the site password proves one thing, a lowercased email address, and all end in the same handoff. The same address through Google or a link is the same person; there is nothing to link.
 
 | Method | How it is checked |
 |---|---|
 | Magic link | 32 random bytes, stored as SHA-256, single use, 15 minutes |
 | Emailed code | 6 digits, stored as an HMAC, single use, 10 minutes, 5 guesses |
-| Site password | shared per site, PBKDF2-SHA256 with its own salt; the email must also be on the lists, but is not verified |
+| Site password | shared per site, PBKDF2-SHA256 with its own salt; the email must also be on the lists, but is not verified: anyone with the password can enter as any invited address, though never as the owner |
 | Google | OAuth code flow with state, nonce, PKCE and a browser-binding cookie; the ID token's signature and claims are verified, and `email_verified` must be true |
 
 Opening a magic link only shows a Continue button. The `POST` behind it uses the token, because mail scanners open links.

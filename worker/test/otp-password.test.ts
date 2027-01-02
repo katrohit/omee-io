@@ -1,6 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { authUrl, newUser, publish, randIp, setAccess, siteFetch, siteUrl, uniq } from "./helpers";
+import { signToken } from "../src/crypto";
+import { ROOT, SECRET, api, authUrl, newUser, publish, randIp, setAccess, signIn, siteFetch, siteUrl, uniq } from "./helpers";
 
 const form = (path: string, fields: Record<string, string>, ip = randIp()) =>
   SELF.fetch(authUrl(path), {
@@ -151,9 +152,38 @@ describe("password sign-in", () => {
     expect((await t.login(`${uniq("x")}@example.com`, PW)).status).toBe(401);
   });
 
-  it("the owner can sign in with it too", async () => {
+  it("never signs anyone in as the owner: the password says nothing about whose address was typed", async () => {
+    const t = await setup(["password", "magic"], PW);
+    const r = await t.login(t.owner.email, PW);
+    expect(r.status).toBe(401);
+    expect(await r.json()).toEqual({ ok: false }); // the same answer as a wrong password
+    // Listing the owner's own address, or their whole domain, does not open it either.
+    await setAccess(t.owner.key, t.slug, { mode: "restricted", allowedEmails: [t.viewer, t.owner.email], allowedDomains: ["example.com"], methods: ["password", "magic"] });
+    expect((await t.login(t.owner.email, PW)).status).toBe(401);
+    expect((await t.login(t.viewer, PW)).status).toBe(200);
+    // The owner still gets in by any method that proves the address, even one the site does not offer viewers.
+    expect(await signIn(t.slug, t.owner.email)).toMatch(/^omee_s=/);
+    await setAccess(t.owner.key, t.slug, { mode: "restricted", allowedEmails: [t.viewer], methods: ["password"] });
+    expect(await signIn(t.slug, t.owner.email)).toMatch(/^omee_s=/);
+  });
+
+  it("an owner session or sign-in token already issued for the password method stops working", async () => {
     const t = await setup(["password"], PW);
-    expect((await t.login(t.owner.email, PW)).status).toBe(200);
+    const pv = ((await (await api(`/v1/sites/${t.slug}/access`, t.owner.key)).json()) as { policyVersion: number }).policyVersion;
+    const exp = Math.floor(Date.now() / 1000) + 50;
+    const session = await signToken(SECRET, { typ: "session", slug: t.slug, email: t.owner.email, m: "password", pv, iat: exp - 60, exp });
+    expect((await siteFetch(t.slug, "/", { cookie: `omee_s=${session}` })).status).toBe(302);
+    const handoff = await signToken(SECRET, { typ: "handoff", slug: t.slug, host: new URL(siteUrl(t.slug)).host, email: t.owner.email, m: "password", pv, jti: uniq("jti-padding-"), exp, p: "/" });
+    expect((await siteFetch(t.slug, `/.omee/session?t=${encodeURIComponent(handoff)}`)).status).toBe(400);
+  });
+
+  it("the gate tells owners where to sign in, without saying who the owner is", async () => {
+    const t = await setup(["password"], PW);
+    const html = await (await SELF.fetch(authUrl(`/access?slug=${t.slug}`))).text();
+    expect(html).toContain(`href="http://${ROOT}/login?next=%2Fsites%2F${t.slug}"`);
+    expect(html).not.toContain(t.owner.email);
+    const magic = await setup(["magic"]);
+    expect(await (await SELF.fetch(authUrl(`/access?slug=${magic.slug}`))).text()).not.toContain("/login?next=");
   });
 
   it("changing the password signs everyone out and retires the old one; turning it off retires it entirely", async () => {

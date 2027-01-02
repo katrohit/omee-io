@@ -89,13 +89,15 @@ export function isAllowed(site: Site, email: string): boolean {
 
 /**
  * THE identity evaluation used by the gate, the Google callback, magic-link verify, handoff
- * receipt and session checks. The owner always passes (by any method, so they cannot lock
- * themselves out); everyone else needs to be on the lists AND have used a method the site allows.
+ * receipt and session checks. The owner passes by any method that proves their address, so they
+ * cannot lock themselves out. The shared password proves nothing about the address typed with it,
+ * so it never counts for the owner. Everyone else needs to be on the lists AND have used a method
+ * the site allows.
  */
 export function canAccess(site: Site, email: string, method: Method): boolean {
   const e = email.trim().toLowerCase();
   if (!e) return false;
-  if (e === site.owner_email) return true;
+  if (e === site.owner_email) return method !== "password";
   if (method === "account") return false; // only the owner may arrive via the dashboard
   if (method === "password" && !site.has_password) return false;
   return site.auth_methods.includes(method) && isAllowed(site, e);

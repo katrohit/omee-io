@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { accountHandoffUrl, ensureUser, siteHandoffUrl } from "./account";
-import { googleEnabled, hosts, LINK_TTL_SEC, nowSec, OTP_TTL_SEC } from "./config";
+import { googleEnabled, hosts, LINK_TTL_SEC, nowSec, OTP_TTL_SEC, rootOrigin } from "./config";
 import { hashPassword, hmacB64u, normalizeUserCode, randomToken, sha256Hex, showUserCode, sixDigitCode, timingSafeEqual } from "./crypto";
 import { escapeHtml, isConsole, linkEmail, otpEmail, pickSender } from "./email";
 import { registerOAuth } from "./oauth";
@@ -76,6 +76,7 @@ function gatePage(env: Env, site: Site, ret: string, error?: string, status = 20
     magic: m.includes("magic"),
     otp: m.includes("otp"),
     password: m.includes("password") && site.has_password,
+    ownerHref: `${rootOrigin(env)}/login?next=${encodeURIComponent(`/sites/${site.slug}`)}`,
     error,
   });
   return page(
@@ -105,7 +106,7 @@ authApp.post("/access", async (c) => {
     async () => {
     if (!limitsOk) return null;
     const site = await getSite(env, slug);
-    // canAccess also enforces the site's allowed methods (the owner always passes).
+    // canAccess also enforces the site's allowed methods (an emailed link always works for the owner).
     if (!site || !canAccess(site, email, "magic")) return null;
     return issueLink(env, {
       purpose: "site",
