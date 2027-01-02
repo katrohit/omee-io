@@ -42,7 +42,7 @@ Restoring repeats the quota and rules checks, then switches `current_version` ba
 
 A site is `public` or `restricted`. One function, `canAccess` in `site.ts`, decides whether an email may enter a restricted site. The sign-in pages, the Google callback, the session handoff and every later request all use it:
 
-- The owner always passes, by any method, so owners cannot lock themselves out.
+- The owner passes by any method that proves their address, so owners cannot lock themselves out. The site password proves nothing about the address typed with it, so it never signs anyone in as the owner.
 - Anyone else must be on `allowed_emails` or `allowed_domains`, and must have signed in with a method the site allows: `magic`, `otp`, `password` or `google`.
 
 Site settings are read from D1 on every request and deliberately not cached, so an access change applies to the next request everywhere.
@@ -51,13 +51,13 @@ Each site has a `policy_version`, raised on every access change and on claiming.
 
 ## Sign-in
 
-All methods prove one thing, a lowercased email address, and end in the same handoff. The same address through Google or a link is the same person; there is nothing to link.
+Every method except the site password proves one thing, a lowercased email address, and all end in the same handoff. The same address through Google or a link is the same person; there is nothing to link.
 
 | Method | How it is checked |
 |---|---|
 | Magic link | 32 random bytes, stored as SHA-256, single use, 15 minutes |
 | Emailed code | 6 digits, stored as an HMAC, single use, 10 minutes, 5 guesses |
-| Site password | shared per site, PBKDF2-SHA256 with its own salt; the email must also be on the lists, but is not verified |
+| Site password | shared per site, PBKDF2-SHA256 with its own salt; the email must also be on the lists, but is not verified: anyone with the password can enter as any invited address, though never as the owner |
 | Google | OAuth code flow with state, nonce, PKCE and a browser-binding cookie; the ID token's signature and claims are verified, and `email_verified` must be true |
 
 Opening a magic link only shows a Continue button. The `POST` behind it uses the token, because mail scanners open links.
@@ -72,8 +72,11 @@ Cookies are never shared between hosts. After sign-in on `auth.`:
 
 | Cookie | Host | Lifetime | Revoked by |
 |---|---|---|---|
-| `omee_s` | one site | 30 days, stateless | any access change on that site (`policy_version`) |
-| `omee_a` | `ROOT_DOMAIN` | 14 days, sliding | its row in `account_sessions` (log out, log out everywhere) |
+| `__Host-omee_s` | one site | 30 days, stateless | any access change on that site (`policy_version`) |
+| `__Host-omee_a` | `ROOT_DOMAIN` | 14 days, sliding | its row in `account_sessions` (log out, log out everywhere) |
+| `__Host-omee_oauth` | `auth.` | 10 minutes | the end of that Google sign-in |
+
+`cookies.ts` is the only place that names, sets or reads a cookie. A page on one site can set cookies for the whole domain, so without the prefix it could plant its own session in a visitor's browser and have another site, or the dashboard, accept it. Browsers take a `__Host-` cookie only from its own host and only over https. Local development runs on plain http, where the names have no prefix.
 
 Each token carries a `typ`, so one kind is never accepted as another. The dashboard's "open site" button uses the same handoff to sign the owner in to their own site.
 
@@ -135,7 +138,7 @@ There are also `unsub` and `ping`/`pong`. A socket can hold 20 subscriptions. No
 
 ## Security decisions
 
-- **Uploaded HTML is untrusted.** Each site has its own host, so sites cannot read each other's cookies or storage, or the dashboard's.
+- **Uploaded HTML is untrusted.** Each site has its own host, so sites cannot read each other's cookies or storage, or the dashboard's, and the `__Host-` prefix stops them planting cookies there.
 - **Same origin only.** Writes and websocket upgrades on a site must carry that site's `Origin`. Site hosts send no CORS headers.
 - **Redirect targets are decided in one place:** `resolveReturn` for sites and `resolveAccountReturn` for the dashboard (`redirects.ts`).
 - **The sign-in form does not reveal who is invited.** Allowed and refused addresses get the same page, and email is sent after the response. Password attempts always run a hash.

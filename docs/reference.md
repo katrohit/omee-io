@@ -24,7 +24,7 @@ Two kinds of sign-in, both proving a verified, lowercased email (Google, the ema
 
 - **Viewer gate** (`auth.omee.io/access?slug=`): "Continue with Google", an email box with "Email me a link" / "Email me a code", and an email + password form, each shown only if the site's `methods` allow it. Allowed: the owner, `allowedEmails`, `allowedDomains`, and only by a method in the site's `methods`.
   - **Email code** (`otp`): a 6-digit code, valid 10 minutes, single use, stored only as an HMAC, dead after 5 wrong guesses. A new request replaces the old code.
-  - **Password** (`password`): one shared password per site (8 to 200 characters), PBKDF2-SHA256 with a per-site salt in D1. The viewer must also be on the lists. 10 tries per address per 15 minutes, 30 per IP. Changing it signs everyone out; turning the method off deletes it.
+  - **Password** (`password`): one shared password per site (8 to 200 characters), PBKDF2-SHA256 with a per-site salt in D1. The viewer must also be on the lists, but nothing checks that the address is theirs: anyone with the password can use any invited address, so do not rely on `own` rules or `createdBy` where this method is on. The owner's address is refused; owners sign in from the dashboard, or by link, code or Google. 10 tries per address per 15 minutes, 30 per IP. Changing it signs everyone out; turning the method off deletes it.
 - **Owner login** (`omee.io/login`): anyone with a verified email; the first sign-in creates the account. Then manage sites in a browser at `https://omee.io` (sites, paste-in-a-page publishing, access, data, versions, the omee badge, API keys, delete). See [docs/dashboard.md](dashboard.md).
 
 `omee login --web` lets an agent on a remote box get an API key while a person signs in in any browser.
@@ -35,7 +35,7 @@ Google is optional: with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` unset the
 
 ### Signing out of a site
 
-Viewers have no account page. Every site answers `GET /.omee/logout` on its own host: it clears that site's `omee_s` session cookie (host-only, so other sites are unaffected) and redirects to `/`; on a restricted site that lands back on the sign-in gate. Link to it from the page, e.g. `<a href="/.omee/logout">Sign out</a>`, and use `GET /.omee/me` to decide whether to show it. Sessions are stateless 30-day cookies, so logout only clears the cookie in that browser; to cut off a viewer everywhere, remove their email from the allowlist (their cookie fails immediately). On a public site there is no session to clear.
+Viewers have no account page. Every site answers `GET /.omee/logout` on its own host: it clears that site's `__Host-omee_s` session cookie (host-only, so other sites are unaffected; plain `omee_s` in local development) and redirects to `/`; on a restricted site that lands back on the sign-in gate. Link to it from the page, e.g. `<a href="/.omee/logout">Sign out</a>`, and use `GET /.omee/me` to decide whether to show it. Sessions are stateless 30-day cookies, so logout only clears the cookie in that browser; to cut off a viewer everywhere, remove their email from the allowlist (their cookie fails immediately). On a public site there is no session to clear.
 
 ## API additions (phase 2)
 

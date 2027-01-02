@@ -64,8 +64,8 @@ omee access set <slug> --methods password --password 'a long shared phrase'   # 
 ```
 
 - Methods: **magic** (emailed link), **otp** (emailed 6-digit code), **password** (one shared password), **google**. `magic` and `google` are on by default. An invited person only needs an email on the allowlist (or in an allowed domain), plus a Google account for Google.
-- **password** is one shared password for everyone on the site (8 to 200 characters). Viewers still enter their email and must be on the lists. It is needed to turn the method on; omit `--password` later to keep it, change it by passing a new one (that signs everyone out). Turning `password` off deletes it. **Ask the human what the password should be, and never print it back or commit it.**
-- `--methods` changes only how people may sign in; mode and the lists stay as they are. At least one method must stay on, and the owner can always sign in.
+- **password** is one shared password for everyone on the site (8 to 200 characters). Viewers still enter their email and must be on the lists, but the address is not checked, so anyone with the password can appear as any invited person: do not use it where it matters who wrote what. The owner cannot sign in with it. The password is needed to turn the method on; omit `--password` later to keep it, change it by passing a new one (that signs everyone out). Turning `password` off deletes it. **Ask the human what the password should be, and never print it back or commit it.**
+- `--methods` changes only how people may sign in; mode and the lists stay as they are. At least one method must stay on, and the owner can always sign in from the dashboard.
 - `access set` **replaces** the lists, so include everyone who should keep access. Any change signs everyone out; they sign in again with a fresh link.
 - `--notify` also emails an invite to each newly added address. **Ask the human before using `--notify`**, and before inviting anyone at all.
 

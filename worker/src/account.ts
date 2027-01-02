@@ -1,12 +1,12 @@
 import { hosts, nowSec, rootOrigin, siteHost, type WaitCtx } from "./config";
+import { readCookie, setCookie } from "./cookies";
 import { hmacB64u, randomToken, signToken, timingSafeEqual, verifyToken } from "./crypto";
 import { pickSender, signupNotifyEmail } from "./email";
 import { resolveAccountReturn, resolveReturn } from "./redirects";
-import { readCookie, type Method, type Site } from "./site";
+import type { Method, Site } from "./site";
 import type { Env } from "./types";
 
 export const HANDOFF_TTL_SEC = 60;
-export const ACCOUNT_COOKIE = "omee_a";
 export const ACCOUNT_SLUG = "_account";
 const SESSION_TTL_SEC = 14 * 24 * 3600;
 const REFRESH_AFTER_SEC = 24 * 3600;
@@ -104,11 +104,7 @@ export interface AccountSession {
   refreshedCookie?: string;
 }
 
-export function accountCookie(env: Env, value: string, maxAgeSec: number): string {
-  const secure = hosts(env).local ? "" : "; Secure";
-  return `${ACCOUNT_COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}${secure}`;
-}
-export const clearAccountCookie = (env: Env): string => accountCookie(env, "", 0);
+export const clearAccountCookie = (env: Env): string => setCookie(env, "omee_a", "", 0);
 
 async function signAccount(env: Env, sid: string, email: string, iat: number): Promise<string> {
   return signToken(env.SESSION_SECRET, { typ: "account", sid, email, iat, exp: iat + SESSION_TTL_SEC });
@@ -122,7 +118,7 @@ export async function createAccountSession(env: Env, email: string): Promise<str
     .prepare("INSERT INTO account_sessions (sid, email, created_at, last_seen_at, expires_at, csrf_secret) VALUES (?, ?, ?, ?, ?, ?)")
     .bind(sid, email, now, now, now + SESSION_TTL_SEC, randomToken(32))
     .run();
-  return accountCookie(env, await signAccount(env, sid, email, now), SESSION_TTL_SEC);
+  return setCookie(env, "omee_a", await signAccount(env, sid, email, now), SESSION_TTL_SEC);
 }
 
 /**
@@ -130,7 +126,7 @@ export async function createAccountSession(env: Env, email: string): Promise<str
  * rejected), expiry, and that the session row exists, is not revoked and has not expired.
  */
 export async function accountSession(req: Request, env: Env): Promise<AccountSession | null> {
-  const raw = readCookie(req, ACCOUNT_COOKIE);
+  const raw = readCookie(req, env, "omee_a");
   if (!raw) return null;
   const p = await verifyToken<{ typ: string; sid: string; email: string; iat: number; exp: number }>(env.SESSION_SECRET, raw);
   if (!p || p.typ !== "account" || typeof p.sid !== "string" || typeof p.email !== "string") return null;
@@ -144,7 +140,7 @@ export async function accountSession(req: Request, env: Env): Promise<AccountSes
   const s: AccountSession = { sid: p.sid, email: row.email, csrfSecret: row.csrf_secret };
   if (now - (p.iat ?? 0) > REFRESH_AFTER_SEC) {
     await env.DB.prepare("UPDATE account_sessions SET last_seen_at = ?, expires_at = ? WHERE sid = ?").bind(now, now + SESSION_TTL_SEC, p.sid).run();
-    s.refreshedCookie = accountCookie(env, await signAccount(env, p.sid, p.email, now), SESSION_TTL_SEC);
+    s.refreshedCookie = setCookie(env, "omee_a", await signAccount(env, p.sid, p.email, now), SESSION_TTL_SEC);
   }
   return s;
 }

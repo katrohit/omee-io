@@ -1,4 +1,5 @@
-import { hosts, nowSec } from "./config";
+import { nowSec } from "./config";
+import { readCookie } from "./cookies";
 import { verifyToken } from "./crypto";
 import type { Policy, Principal, Manifest } from "./rules";
 import type { Env } from "./types";
@@ -89,33 +90,18 @@ export function isAllowed(site: Site, email: string): boolean {
 
 /**
  * THE identity evaluation used by the gate, the Google callback, magic-link verify, handoff
- * receipt and session checks. The owner always passes (by any method, so they cannot lock
- * themselves out); everyone else needs to be on the lists AND have used a method the site allows.
+ * receipt and session checks. The owner passes by any method that proves their address, so they
+ * cannot lock themselves out. The shared password proves nothing about the address typed with it,
+ * so it never counts for the owner. Everyone else needs to be on the lists AND have used a method
+ * the site allows.
  */
 export function canAccess(site: Site, email: string, method: Method): boolean {
   const e = email.trim().toLowerCase();
   if (!e) return false;
-  if (e === site.owner_email) return true;
+  if (e === site.owner_email) return method !== "password";
   if (method === "account") return false; // only the owner may arrive via the dashboard
   if (method === "password" && !site.has_password) return false;
   return site.auth_methods.includes(method) && isAllowed(site, e);
-}
-
-export const SESSION_COOKIE = "omee_s";
-
-export function readCookie(req: Request, name: string): string | null {
-  const h = req.headers.get("cookie");
-  if (!h) return null;
-  for (const part of h.split(";")) {
-    const i = part.indexOf("=");
-    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
-  }
-  return null;
-}
-
-export function sessionCookie(env: Env, value: string, maxAgeSec: number): string {
-  const secure = hosts(env).local ? "" : "; Secure";
-  return `${SESSION_COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}${secure}`;
 }
 
 /**
@@ -124,7 +110,7 @@ export function sessionCookie(env: Env, value: string, maxAgeSec: number): strin
  */
 export async function principalFor(req: Request, env: Env, site: Site): Promise<Principal> {
   const anon: Principal = { email: null, level: "anonymous", method: null };
-  const raw = readCookie(req, SESSION_COOKIE);
+  const raw = readCookie(req, env, "omee_s");
   if (!raw) return anon;
   const p = await verifyToken<{ typ: string; slug: string; email: string; pv: number; exp: number; m?: string }>(env.SESSION_SECRET, raw);
   if (!p || p.typ !== "session" || p.slug !== site.slug || typeof p.email !== "string") return anon;

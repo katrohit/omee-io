@@ -99,6 +99,8 @@ export interface SiteSigninOptions {
   magic: boolean;
   otp: boolean;
   password: boolean;
+  /** Where the site's owner signs in. Shown beside the password form, which never accepts the owner's address. */
+  ownerHref: string;
   /** Shown above the options, e.g. after a failed password. */
   error?: string;
 }
@@ -121,7 +123,8 @@ export function siteSigninOptions(o: SiteSigninOptions): string {
   }
   const err = o.error ? notice(o.error) : "";
   const trust = [o.magic ? `Sign-in links expire in ${minutes(LINK_TTL_SEC)} minutes and work once.` : "", o.otp ? `Codes expire in ${minutes(OTP_TTL_SEC)} minutes.` : ""].filter(Boolean).join(" ");
-  return err + blocks.join(orDivider) + (trust ? trustLine(trust) : "");
+  const owner = o.password ? `<p class="gate-sub">Is this your site? <a class="gate-link" href="${escapeHtml(o.ownerHref)}">Sign in from the dashboard</a></p>` : "";
+  return err + blocks.join(orDivider) + owner + (trust ? trustLine(trust) : "");
 }
 
 /** The "enter your code" step after an emailed code was requested. Identical whether or not the address is allowed. */
