@@ -1,10 +1,11 @@
 import { badgeOn, withBadge } from "./badge";
 import { authOrigin, hosts, nowSec, siteHost } from "./config";
+import { setCookie } from "./cookies";
 import { signToken, verifyToken } from "./crypto";
 import { appDb, errorResponse, handleData, jsonResponse } from "./data-routes";
 import { fail } from "./result";
 import { useJti } from "./account";
-import { canAccess, getSite, isMethod, policyOf, principalFor, sessionCookie, type Site } from "./site";
+import { canAccess, getSite, isMethod, policyOf, principalFor, type Site } from "./site";
 import type { Principal } from "./rules";
 import type { Env } from "./types";
 
@@ -19,7 +20,7 @@ export async function handleSite(req: Request, env: Env, _ctx: ExecutionContext,
   // Session endpoints work without a session.
   if (url.pathname === "/.omee/session") return handleSession(req, env, site, url);
   if (url.pathname === "/.omee/logout") {
-    return new Response(null, { status: 302, headers: { location: "/", "set-cookie": sessionCookie(env, "", 0), "cache-control": "no-store" } });
+    return new Response(null, { status: 302, headers: { location: "/", "set-cookie": setCookie(env, "omee_s", "", 0), "cache-control": "no-store" } });
   }
 
   const principal = await principalFor(req, env, site);
@@ -101,7 +102,7 @@ async function handleSession(req: Request, env: Env, site: Site, url: URL): Prom
   const dest = typeof p.p === "string" && p.p.startsWith("/") && !p.p.startsWith("//") && !p.p.startsWith("/\\") ? p.p : "/";
   return new Response(null, {
     status: 302,
-    headers: { location: dest, "set-cookie": sessionCookie(env, session, SESSION_TTL), "cache-control": "no-store", "referrer-policy": "no-referrer" },
+    headers: { location: dest, "set-cookie": setCookie(env, "omee_s", session, SESSION_TTL), "cache-control": "no-store", "referrer-policy": "no-referrer" },
   });
 }
 

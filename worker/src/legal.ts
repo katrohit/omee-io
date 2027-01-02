@@ -1,7 +1,8 @@
 // /terms, /privacy and /abuse on the root host. Plain static HTML, no scripts.
 import { THEME_CSS_BASE, THEME_CSS_FOOTER, themeFooter, themeHeader } from "./theme";
 
-const UPDATED = "December 2026";
+const TERMS_UPDATED = "December 2026";
+const PRIVACY_UPDATED = "January 2027";
 
 const CSS = `${THEME_CSS_BASE}
 .doc{max-width:42rem}
@@ -41,7 +42,7 @@ export const termsHtml = (domain: string) =>
     "Terms of Service",
     "The rules for using omee, in plain language.",
     `<h1>Terms of Service</h1>
-<p class="muted">Last updated: ${UPDATED}</p>
+<p class="muted">Last updated: ${TERMS_UPDATED}</p>
 
 <h2>1. The deal</h2>
 <p>omee is a free service that hosts what people and their agents make: web pages, PDFs, quizzes, small apps, JSON and other static files. By using omee (including through the <code>omee</code> command line tool or an AI agent acting for you) you agree to these terms. If you don't, please don't use it.</p>
@@ -95,7 +96,7 @@ export const privacyHtml = (analytics: boolean, domain: string) =>
     "Privacy Policy",
     "What omee collects, why, who sees it, and how to delete it.",
     `<h1>Privacy Policy</h1>
-<p class="muted">Last updated: ${UPDATED}</p>
+<p class="muted">Last updated: ${PRIVACY_UPDATED}</p>
 <p>omee hosts what people and their agents publish. This page says what we collect when you use it, why, who can see it, and how to get it deleted. We keep it short because we collect little.</p>
 
 <h2>1. What we collect</h2>
@@ -117,9 +118,9 @@ ${analytics
 <h2>3. Cookies</h2>
 <p>${analytics ? "We set only the cookies needed to keep you signed in, plus the Google Analytics cookies on the home page described below:" : "We set only the cookies needed to keep you signed in, and nothing for tracking:"}</p>
 <ul>
-<li><code>omee_a</code>: your account session on ${domain}, up to 14 days.</li>
-<li><code>omee_s</code>: your session on one invite-only site, up to 30 days. It works only on that site.</li>
-<li><code>omee_oauth</code>: ties a Google sign-in to the browser that started it, 10 minutes.</li>
+<li><code>__Host-omee_a</code>: your account session on ${domain}, up to 14 days.</li>
+<li><code>__Host-omee_s</code>: your session on one invite-only site, up to 30 days. It works only on that site.</li>
+<li><code>__Host-omee_oauth</code>: ties a Google sign-in to the browser that started it, 10 minutes.</li>
 </ul>
 <p>They are HttpOnly and sent only to the address that set them. Signing out ends the session.</p>
 ${analytics ? `<p><b>Visit counting on the home page.</b> The ${domain} home page (and only that page) loads Google Tag Manager, which runs Google Analytics, to count visits. Google sets cookies named <code>_ga</code> and <code>_ga_</code> followed by an identifier, typically for up to two years, and receives the page viewed, your approximate location, device, browser and operating system. It is limited to page views: we send no emails, site names or other account information. Google says GA4 does not log or store IP addresses. Google processes this data under <a href="https://policies.google.com/privacy">its own privacy policy</a>. Google Tag Manager is not loaded on hosted sites, the dashboard, sign-in pages, this page or the other legal pages.</p>

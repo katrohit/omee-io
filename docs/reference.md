@@ -35,7 +35,7 @@ Google is optional: with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` unset the
 
 ### Signing out of a site
 
-Viewers have no account page. Every site answers `GET /.omee/logout` on its own host: it clears that site's `omee_s` session cookie (host-only, so other sites are unaffected) and redirects to `/`; on a restricted site that lands back on the sign-in gate. Link to it from the page, e.g. `<a href="/.omee/logout">Sign out</a>`, and use `GET /.omee/me` to decide whether to show it. Sessions are stateless 30-day cookies, so logout only clears the cookie in that browser; to cut off a viewer everywhere, remove their email from the allowlist (their cookie fails immediately). On a public site there is no session to clear.
+Viewers have no account page. Every site answers `GET /.omee/logout` on its own host: it clears that site's `__Host-omee_s` session cookie (host-only, so other sites are unaffected; plain `omee_s` in local development) and redirects to `/`; on a restricted site that lands back on the sign-in gate. Link to it from the page, e.g. `<a href="/.omee/logout">Sign out</a>`, and use `GET /.omee/me` to decide whether to show it. Sessions are stateless 30-day cookies, so logout only clears the cookie in that browser; to cut off a viewer everywhere, remove their email from the allowlist (their cookie fails immediately). On a public site there is no session to clear.
 
 ## API additions (phase 2)
 

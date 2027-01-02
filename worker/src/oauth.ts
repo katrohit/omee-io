@@ -5,24 +5,19 @@
  */
 import type { Hono } from "hono";
 import { ensureUser, accountHandoffUrl, siteHandoffUrl } from "./account";
-import { authOrigin, googleEnabled, hosts, mockEnabled, nowSec, rootOrigin } from "./config";
+import { authOrigin, googleEnabled, mockEnabled, nowSec, rootOrigin } from "./config";
+import { readCookie, setCookie } from "./cookies";
 import { pkceChallenge, randomToken, sha256Hex, normalizeUserCode, timingSafeEqual } from "./crypto";
 import { escapeHtml } from "./email";
 import { getProvider, MockProvider, redirectUri } from "./provider";
 import { resolveAccountReturn, resolveReturn } from "./redirects";
 import { clientIp, hit } from "./ratelimit";
 import { EMAIL_RE } from "./services";
-import { canAccess, getSite, readCookie } from "./site";
+import { canAccess, getSite } from "./site";
 import type { Env } from "./types";
 import { errorPage, notFoundPage, page, readBody } from "./ui";
 
 const STATE_TTL_SEC = 600;
-const BINDING_COOKIE = "omee_oauth";
-
-function bindingCookie(env: Env, value: string, maxAge: number): string {
-  const secure = hosts(env).local ? "" : "; Secure";
-  return `${BINDING_COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/oauth; Max-Age=${maxAge}${secure}`;
-}
 
 interface StateRow {
   binding_hash: string;
@@ -93,7 +88,7 @@ export function registerOAuth(app: Hono<{ Bindings: Env }>): void {
       status: 302,
       headers: {
         location: provider.authUrl(state, nonce, await pkceChallenge(verifier)),
-        "set-cookie": bindingCookie(env, binding, STATE_TTL_SEC),
+        "set-cookie": setCookie(env, "omee_oauth", binding, STATE_TTL_SEC),
         "cache-control": "no-store",
         "referrer-policy": "no-referrer",
       },
@@ -105,7 +100,7 @@ export function registerOAuth(app: Hono<{ Bindings: Env }>): void {
     const env = c.env;
     const provider = getProvider(env);
     if (!googleEnabled(env) || !provider) return notFoundPage();
-    const clear = { "set-cookie": bindingCookie(env, "", 0) };
+    const clear = { "set-cookie": setCookie(env, "omee_oauth", "", 0) };
     const withClear = (r: Response): Response => {
       r.headers.set("set-cookie", clear["set-cookie"]);
       return r;
@@ -116,7 +111,7 @@ export function registerOAuth(app: Hono<{ Bindings: Env }>): void {
 
     const state = c.req.query("state") ?? "";
     const stateHash = state && state.length <= 200 ? await sha256Hex(state) : "";
-    const binding = readCookie(c.req.raw, BINDING_COOKIE) ?? "";
+    const binding = readCookie(c.req.raw, env, "omee_oauth") ?? "";
     const load = (): Promise<StateRow | null> =>
       env.DB.prepare("SELECT * FROM oauth_states WHERE state_hash = ?").bind(stateHash).first<StateRow>();
 

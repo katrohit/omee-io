@@ -72,8 +72,11 @@ Cookies are never shared between hosts. After sign-in on `auth.`:
 
 | Cookie | Host | Lifetime | Revoked by |
 |---|---|---|---|
-| `omee_s` | one site | 30 days, stateless | any access change on that site (`policy_version`) |
-| `omee_a` | `ROOT_DOMAIN` | 14 days, sliding | its row in `account_sessions` (log out, log out everywhere) |
+| `__Host-omee_s` | one site | 30 days, stateless | any access change on that site (`policy_version`) |
+| `__Host-omee_a` | `ROOT_DOMAIN` | 14 days, sliding | its row in `account_sessions` (log out, log out everywhere) |
+| `__Host-omee_oauth` | `auth.` | 10 minutes | the end of that Google sign-in |
+
+`cookies.ts` is the only place that names, sets or reads a cookie. A page on one site can set cookies for the whole domain, so without the prefix it could plant its own session in a visitor's browser and have another site, or the dashboard, accept it. Browsers take a `__Host-` cookie only from its own host and only over https. Local development runs on plain http, where the names have no prefix.
 
 Each token carries a `typ`, so one kind is never accepted as another. The dashboard's "open site" button uses the same handoff to sign the owner in to their own site.
 
@@ -135,7 +138,7 @@ There are also `unsub` and `ping`/`pong`. A socket can hold 20 subscriptions. No
 
 ## Security decisions
 
-- **Uploaded HTML is untrusted.** Each site has its own host, so sites cannot read each other's cookies or storage, or the dashboard's.
+- **Uploaded HTML is untrusted.** Each site has its own host, so sites cannot read each other's cookies or storage, or the dashboard's, and the `__Host-` prefix stops them planting cookies there.
 - **Same origin only.** Writes and websocket upgrades on a site must carry that site's `Origin`. Site hosts send no CORS headers.
 - **Redirect targets are decided in one place:** `resolveReturn` for sites and `resolveAccountReturn` for the dashboard (`redirects.ts`).
 - **The sign-in form does not reveal who is invited.** Allowed and refused addresses get the same page, and email is sent after the response. Password attempts always run a hash.

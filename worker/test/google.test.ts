@@ -254,10 +254,10 @@ describe("methods: acceptance 6-8", () => {
     expect(loc.searchParams.has("login_hint")).toBe(false);
     expect(loc.toString()).not.toContain(e.GOOGLE_CLIENT_SECRET);
     const cookie = r.headers.get("set-cookie")!;
-    expect(cookie).toContain("omee_oauth=");
+    expect(cookie).toMatch(/^__Host-omee_oauth=/); // and __Host- needs Path=/
     expect(cookie).toMatch(/HttpOnly/);
     expect(cookie).toMatch(/SameSite=Lax/);
-    expect(cookie).toMatch(/Path=\/oauth/);
+    expect(cookie).toMatch(/Path=\/;/);
     expect(cookie).toMatch(/Max-Age=600/);
     expect(cookie).toMatch(/Secure/);
   });

@@ -1,4 +1,5 @@
-import { hosts, nowSec } from "./config";
+import { nowSec } from "./config";
+import { readCookie } from "./cookies";
 import { verifyToken } from "./crypto";
 import type { Policy, Principal, Manifest } from "./rules";
 import type { Env } from "./types";
@@ -103,30 +104,13 @@ export function canAccess(site: Site, email: string, method: Method): boolean {
   return site.auth_methods.includes(method) && isAllowed(site, e);
 }
 
-export const SESSION_COOKIE = "omee_s";
-
-export function readCookie(req: Request, name: string): string | null {
-  const h = req.headers.get("cookie");
-  if (!h) return null;
-  for (const part of h.split(";")) {
-    const i = part.indexOf("=");
-    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
-  }
-  return null;
-}
-
-export function sessionCookie(env: Env, value: string, maxAgeSec: number): string {
-  const secure = hosts(env).local ? "" : "; Secure";
-  return `${SESSION_COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}${secure}`;
-}
-
 /**
  * Resolve who is making a site-host request. Any failure (bad signature, wrong slug,
  * expired, stale policy_version, email no longer allowed) yields anonymous.
  */
 export async function principalFor(req: Request, env: Env, site: Site): Promise<Principal> {
   const anon: Principal = { email: null, level: "anonymous", method: null };
-  const raw = readCookie(req, SESSION_COOKIE);
+  const raw = readCookie(req, env, "omee_s");
   if (!raw) return anon;
   const p = await verifyToken<{ typ: string; slug: string; email: string; pv: number; exp: number; m?: string }>(env.SESSION_SECRET, raw);
   if (!p || p.typ !== "session" || p.slug !== site.slug || typeof p.email !== "string") return anon;
